@@ -1,0 +1,13 @@
+[
+  {"id":"environment","name":"Round 8 · Livingston outdoors","directory":"master-round-8","bridge":"master-round-7-combined"},
+  {"id":"apartments","name":"Round 7 · Livingston Apartments","directory":"master-round-7-apartments","bridge":"master-round-7-combined"},
+  {"id":"business","name":"Round 7 · Business School","directory":"master-round-7-business","bridge":"master-round-7-combined"},
+  {"id":"lucy","name":"Round 7 · Lucy Stone Hall","directory":"master-round-7-lucy","bridge":"master-round-7-combined"},
+  {"id":"tillett","name":"Round 7 · Tillett Hall","directory":"master-round-7-tillett","bridge":"master-round-7-combined"},
+  {"id":"carr","name":"Round 7 · Carr Library","directory":"master-round-7-carr","bridge":"master-round-7-combined"},
+  {"id":"beck","name":"Round 7 · Beck approach","directory":"master-round-7-beck","bridge":"master-round-7-combined"},
+  {"id":"current","name":"Round 7 · Combined","directory":"master-round-7-combined","bridge":"master-round-7-combined"},
+  {"id":"plaza","name":"Round 7 · Plaza only","directory":"master-round-7-plaza","bridge":"master-round-6"},
+  {"id":"entrances","name":"Round 7 · Entrances","directory":"master-round-7","bridge":"master-round-6"},
+  {"id":"six","name":"Round 6 · Expanded","directory":"master-round-6","bridge":"master-round-6"}
+]

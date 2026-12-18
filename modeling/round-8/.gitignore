@@ -1,0 +1,6 @@
+# Generated launch sheets contain absolute machine paths.
+index.html
+PROMPTS.md
+runs/
+work/
+__pycache__/

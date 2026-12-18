@@ -1,0 +1,7 @@
+imagecodecs==2024.12.30
+mapbox_earcut==2.1.0
+numpy==2.0.2
+pillow==11.3.0
+shapely==2.0.7
+tifffile==2024.8.30
+fonttools==4.60.1

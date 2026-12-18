@@ -1,0 +1,17 @@
+{
+  "base":"master-round-7-plaza",
+  "models":{
+    "RUL_A":["4177","apartments-a/round-4"],
+    "RUL_B":["4178","apartments-b/round-5"],
+    "RUL_C":["4179","apartments-c/round-4"],
+    "RUL_BECK":["4145","beck-hall/round-3"],
+    "RUL_CARR":["4147","carr-library/round-2"],
+    "RUL_DIN":["4176","dining-commons/round-4"],
+    "RUL_LSC":["4160","student-center/round-6"],
+    "RUL_LSH":["4153","lucy-stone-hall/round-2"],
+    "RUL_RBS":["4181","business-school/round-3"],
+    "RUL_TILLETT":["4146","tillett-hall/round-4"],
+    "RUL_BRIDGE":["study","dining-commons/round-4/bridge"]
+  },
+  "beckCrown":true
+}

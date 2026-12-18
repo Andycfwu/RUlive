@@ -1,0 +1,17 @@
+const path=require('path'),fs=require('fs')
+process.chdir(path.join(__dirname,'..'))
+const mod=path.resolve('../master-round-5/node_modules')
+const dep=k=>require(mod+'/'+k)
+const read=file=>fs.readFileSync(file,'utf8')
+;(async()=>{
+ const io=new (dep('@gltf-transform/core').NodeIO)().registerExtensions(dep('@gltf-transform/extensions').ALL_EXTENSIONS)
+ const doc=await io.read('../master-round-7/assets/Livingston.glb')
+ const log=JSON.parse(read('assets/assembly.json'))
+ for (const n of doc.getRoot().listScenes()[0].listChildren())
+ if(!log.modified.includes(n.getName()))n.dispose()
+ await doc.transform(dep('@gltf-transform/functions').prune())
+ const old=Buffer.from(await io.writeBinary(doc))
+ const js=dep('esbuild').buildSync({entryPoints:['tools/view.js'],bundle:true,minify:true,write:false,nodePaths:[mod],target:'es2021',legalComments:'inline'})
+ const code='/*'+read(mod+'/three/LICENSE')+'*/\nconst DIFF='+JSON.stringify(log.modified.concat(log.added))+',FOCUS='+read('build/cameras.json')+',BRIDGE="'+fs.readFileSync('../master-round-6/assets/Bridge-study.glb').toString('base64')+'",OUTLINES='+read('../master-round-6-east/build/outlines.json')+',CAMS='+read('../modeling/round-6/follow-up/cameras.json')+',OLD="'+old.toString('base64')+'",NEW="'+fs.readFileSync('assets/Livingston.glb').toString('base64')+'";\n'+js.outputFiles[0].text
+ fs.writeFileSync('Livingston.html',read('tools/template.html').replace('/*BUNDLE*/',()=>code))
+})().catch(e=>{console.error(e.message.slice(0,350));process.exitCode=1})

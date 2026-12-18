@@ -1,0 +1,39 @@
+import {chromium} from 'playwright-core';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+const mobile=process.argv.includes('mobile'),full=process.argv.includes('full');
+const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+try{
+ const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:800},offline:true,reducedMotion:'reduce'});
+ const errors=[];
+ page.on('pageerror',e=>{console.log(e);errors.push(e.message)});
+ page.on('console',m=>{if(m.type()==='error'){console.log(m.text().slice(0,500));errors.push(m.text().slice(0,200))}});
+ await page.goto(pathToFileURL('RuLive.html').href);
+ const wait=k=>page.waitForSelector('canvas[data-camera="'+k+'"]',{timeout:60000});
+ await wait('Campus');
+ const shots=full?await page.locator('#shots button').evaluateAll(b=>b.map(x=>x.dataset.key)):['Campus','Center','Site','Tower','CourtC','Corner'];
+ for(const key of shots){
+ if(key!=='Campus')await page.locator('[data-key="'+key+'"]').click();
+ await wait(key);
+ console.log(key);
+ await page.screenshot({path:'previews/'+(mobile?'Mobile-':'')+key+'.png'});
+ }
+ await page.keyboard.press('0');await wait('Corner');
+ await page.keyboard.press('r');await page.keyboard.press('m');
+ await page.click('#layers');
+ for(const id of ['A','B','C','LSC','finishes','reflections']){
+ const box=page.locator('#'+id);
+ if(await box.isChecked())await box.uncheck();
+ await box.check();
+ }
+ for(const mode of ['ground','mass','study']){
+ await page.click('[data-mode="'+mode+'"]');
+ await page.waitForSelector('canvas[data-mode="'+mode+'"]');
+ }
+ await page.click('#layers');
+ await page.locator('canvas').dblclick({position:mobile?{x:190,y:410}:{x:640,y:400}});
+ await page.click('#reset');
+ assert.deepEqual(errors,[]);
+ writeFileSync('assets/'+(mobile?'mobile':'desktop')+'.json',JSON.stringify({shots,viewport:page.viewportSize(),errors,controls:'passed'},null,2));
+}finally{await browser.close()}

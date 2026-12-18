@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Livingston Campus · RuLive</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="Livingston campus model"></canvas>
+<div id="pins"></div>
+<header>
+ <div class="panel" id="brand">
+  <button id="logo" title="Return to campus"><img alt="" src="/icon.svg">RuLive</button><i></i>
+  <div id="searchBox"><span data-i="search"></span><input id="search" type="search" autocomplete="off" placeholder="Find a building or place" aria-label="Search campus" aria-controls="results"><kbd>/</kbd></div>
+  <div class="panel" id="results" hidden></div>
+ </div>
+ <div id="tools" class="panel">
+  <label class="version" title="Change model version"><span id="edition"></span><span data-i="down"></span><select id="version" aria-label="Model version"></select></label><i></i>
+  <button id="dusk" title="Dusk preview" data-i="moon" aria-pressed="false"></button>
+  <button id="layers" title="Map layers" data-i="layers"></button>
+  <button id="help" title="Navigation help" data-i="help"></button>
+ </div>
+</header>
+<section id="settings" class="panel pop" hidden>
+ <h3>Map layers</h3>
+ <label>Place names<input id="names" type="checkbox" checked></label>
+ <label>Trees and planting<input id="trees" type="checkbox" checked></label>
+ <label>Bridge study<input id="bridge" type="checkbox"></label>
+ <label>Elevation contours<input id="contours" type="checkbox"></label>
+ <label>Inspect coordinates<input id="inspect" type="checkbox"></label>
+ <label class="smallVersion">Model <select id="compact" aria-label="Mobile model version"></select></label>
+ <a id="download" download="Livingston.glb">Download campus GLB <span data-i="download"></span></a>
+</section>
+<section id="instructions" class="panel pop" hidden>
+ <h3>Getting around</h3>
+ <p>Choose a label or search for a building, shop or campus number. Use the arrows by its name to cycle through viewpoints.</p>
+ <p><b>3D</b> &nbsp; Drag to orbit. Right-drag or move two fingers to pan. Scroll or pinch to zoom. Double-click a surface to move closer.</p>
+ <p><b>Map</b> &nbsp; Drag to pan. Tap a building to explore it in 3D.</p>
+ <p><b>Walk</b> &nbsp; Drag to look around. Use WASD, arrows or the on-screen pad to move. Hold Shift for speed. Round 8 checks walls, furniture and steps. Some obstacles and grade changes remain approximate.</p>
+ <p>Press H for campus, / for search or Esc to leave Walk. Use Layers for the bridge, terrain and model history.</p>
+ <small>Rutgers GIS Services · IP&amp;O · USGS 3DEP · NJOGIS</small>
+</section>
+<aside class="panel" id="location">
+ <div class="row"><div><small id="category"></small><h2 id="place"></h2></div><button data-i="close" id="close" title="Campus overview"></button></div>
+ <div id="shots" class="row">
+  <button id="prev" title="Previous viewpoint" data-i="left"></button>
+  <label class="version"><span data-i="camera"></span><span id="angle"></span><span data-i="down"></span><select aria-label="Viewpoint" id="shot"></select></label>
+  <button id="next" title="Next viewpoint" data-i="right"></button>
+ </div>
+ <div class="row" id="actions"><button id="solo" aria-pressed="false"><span data-i="solo"></span>Isolate</button><button id="reset"><span data-i="refresh"></span>Reset view</button></div>
+ <p id="note" hidden></p>
+</aside>
+<div class="panel" id="pad" hidden>
+ <button data-i="up" title="Move forward" data-dir="w"></button>
+ <button data-i="left" title="Step left" data-dir="a"></button><button data-i="down" title="Step back" data-dir="s"></button><button data-i="right" title="Step right" data-dir="d"></button>
+</div>
+<nav class="panel" id="modes">
+ <button id="home" data-i="home" title="Campus overview"></button><i></i>
+ <button id="map"><span data-i="map"></span>Map</button>
+ <button id="orbit" aria-pressed="true"><span data-i="cube"></span>3D</button>
+ <button id="walk"><span data-i="walk"></span>Walk</button>
+</nav>
+<div id="controls">
+ <button class="panel" id="compass" title="Face north"><span>N</span><svg viewBox="0 0 30 30" width="28" height="28"><path fill="#bb1d37" d="m15 1 7 17-7-3-7 3z"/><path fill="#a6afba" d="m15 29 7-11-7-3-7 3z"/></svg></button>
+ <div class="panel"><button id="plus" data-i="plus" title="Zoom in"></button><button id="minus" data-i="minus" title="Zoom out"></button></div>
+ <button class="panel" id="full" data-i="full" title="Fullscreen"></button>
+</div>
+<div id="notification" class="panel" role="status" hidden></div>
+<button id="update" class="panel" hidden>New model ready · Reload</button>
+<div id="start"><img src="/icon.svg" alt=""><strong>Livingston Campus</strong><progress id="bar" value="0" max="100"></progress><span id="msg">Opening the map…</span><button id="retry" hidden>Try again</button></div>
+</body></html>

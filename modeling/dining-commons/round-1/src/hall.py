@@ -1,0 +1,227 @@
+from components import *
+def carr(f):
+ w=f.w;s=f.slab
+ # Five infill bays bounded by illuminated piers. The entry occupies the second from the south.
+ g=doors['Carr'];a,b=bank(g,'Carr')
+ for i in range(5):
+  l=i*w/5;r=l+w/5
+  if i!=1:
+   plinth(f,l,r,35.62)
+   glass(f,l+.06,r-.06,35.62,39.31,3,5,-.46,.005,1)
+  else:
+   for u,v in [(l,a),(b,r)]:
+    g.slab('Base',u,v,32,35.39,-.21,.06)
+    glass(g,u,v,35.39,38.41,1,4,-.15,.032,0)
+   glass(g,l,r,38.41,39.31,4,2,-.14,.05,0)
+  s('Stone',l,r,39.334,39.92,-.63,.055)
+ for x in np.linspace(.16,w-.16,6):
+  pier(f,x,39.84,35.68,.52,-.07);light(f,x,37.46,.19)
+ s('Cap',-.05,w+.05,39.9,40.02,-.61,.134)
+def beck(f,h1,h2):
+ s=f.slab;w=f.w
+ # Keep a recessed upper row separated by fascia. Do not carry this treatment onto the parking wall.
+ bays=max(2,round(w/6.5))
+ for j,(a,b) in enumerate(zip(np.linspace(0,w,bays+1),np.linspace(0,w,bays+1)[1:])):
+  l=a+.32;r=b-.32
+  plinth(f,a,b,35.64)
+  for x,y in [(a,l),(r,b)]:s('Stone',x,y,35.64,43.18,-.54,0)
+  glass(f,l,r,35.64,39.32,4,5,-.42,.075)
+  s('Stone',l,r,39.32,40.21,-.54,0)
+  glass(f,l,r,40.21,42.80,4,3,-.37,.046,1)
+  s('Stone',l,r,42.8,43.18,-.54,0)
+ s('Ashlar',0,w,43.18,44.10,-.52,.013)
+ glass(f,0,w,44.10,min(h1,h2)-.41,2*bays,2,-.635,-.36,1)
+ wedge(f,0,w,min(h1,h2)-.41,h1,h2,'Fold',-.69,-.15)
+ for i in np.arange(.49,w,4.49):
+  s('Fold',i-.127,i+.127,45.88,46.49,-.62,1.55)
+  s('Green',i-.15,i+.15,45.88,45.96,-.64,1.56)
+def back(f,k,h):
+ # Editable provisional infill on screened and unobserved faces. No assumed service leaves.
+ s=f.slab;w=f.w
+ bottom=34.09 if k in (12,13,14,15,16,17,18,19,20,21,22,23,24) else 35.49
+ plinth(f,0,w,bottom)
+ if k in (12,14,15,21):
+  count={12:4,14:3,15:3,21:2}[k]
+  for j in range(count):
+   l=j*w/count;r=(j+1)*w/count
+   a=l+.56;b=r-.71
+   for x,y in [(l,a),(b,r)]:s('Stone',x,y,bottom,h,-.42,0)
+   s('Ashlar',a,b,bottom,35.72,-.38,-.09)
+   s('Base',a,b,35.72,35.84,-.42,.018)
+   # These panels reserve unverified apertures without adding operable doors.
+   if (j,k) in [(0,14),(1,15),(0,21)]:
+    s('Ashlar',a,b,35.84,38.78,-.42,-.18)
+    grille(f,a+.36,b-.36,37.51,38.44,-.115)
+   else:glass(f,a,b,35.84,38.78,4,4,-.34,.016,1)
+   s('Stone',a,b,38.78,h,-.37,0)
+  band(f,0,w,39.08)
+ else:
+  s('Stone',0,w,bottom,h,-.35,0)
+  for z in np.arange(bottom+1.56,h-.1,1.61):band(f,0,w,z)
+  if w>2.7 and k in [18,19,20,25,26,27]:
+   grille(f,.41,w-.41,40.32,41.57,.015)
+def side(f,i,k,base,h1,h2):
+ w=f.w;s=f.slab;h=min(h1,h2)
+ if k==None:
+  if i==2 and w>5:
+   # Glazed clerestory above the spine. Slope follows NW survey only.
+   z=45.5 if base>43 else 44.03
+   s('Ashlar',0,w,base,z,-.21,0)
+   glass(f,0,w,z,h1-.42,max(4,round(w/1.62)),max(2,round((h-z-.42)/1.15)),-.19,.014,2,(h2-h1)/w)
+   wedge(f,0,w,h-.42,h1,h2,'Fold',-.20,-.175)
+   return
+  if i==3:
+   s('Ashlar',0,w,base,49.98,-.22,0)
+   glass(f,0,w,49.98,51.49,6,2,-.16,.036,1)
+   s('Green',0,w,51.49,h,-.24,0);return
+  wedge(f,0,w,base,h1,h2,'Ashlar')
+  if i==1 and w>9:
+   for x in np.arange(1.91,w-1.3,6.02):grille(f,x-.87,x+.87,41.12,42.37)
+  return
+ if i in (0,1) and k not in [52,10,9,11]:cap(f,0,w,h)
+ if k==2:return portal('Dining')
+ if k==32:return portal('Club')
+ if k==10:return carr(f)
+ if i==4:
+  if k==6:
+   plinth(f,0,w,36.03)
+   s('Stone',0,w-.94,36.03,43.36,-.31,0)
+   for z in (37.24,38.88,40.52,42.16):band(f,0,w-.94,z)
+   glass(f,w-.94,w,36.03,43.36,1,9,-.31,.015)
+   glass(f,0,w,43.36,h-.34,5,2,-.19,.069,1)
+  else:
+   l,r=(0,w-1.2) if k==7 else (.6,w)
+   plinth(f,0,w,36.67)
+   if l>0:s('Stone',0,l,36.67,h,-.26,0)
+   if r<w:
+    s('Stone',r,w,36.67,43.35,-.29,0)
+    glass(f,r,w,43.35,h2-.34,1,2,-.19,.071,2)
+   slope=(h2-h1)/w
+   glass(f,l,r,36.67,h1+slope*l-.34,5 if k==7 else 6,7 if k==7 else 9,-.182,.118,2,slope)
+   for x in (l,r):s('Fold',x-.055,x+.055,36.65,h1+x*slope,-.23,.046)
+  # Sloping head trim remains above the raked lights.
+  for a,b in zip(np.linspace(0,w,21),np.linspace(0,w,21)[1:]):
+   z=lambda x:h1+(h2-h1)*x/w
+   wedge(f,a,b,min(z(a),z(b))-.351,z(a),z(b),'Fold',-.29,.019)
+  return
+ if i==3:
+  if k==29:
+   plinth(f,0,w,35.64)
+   s('Stone',0,w,35.64,h,-.31,0)
+   for y0,y1 in [(35.95,39.31),(40.21,42.8)]:
+    grille(f,.37,w-.36,y0,y1,.015)
+   return
+  plinth(f,0,w,35.8)
+  s('Stone',0,w,35.8,h,-.28,0)
+  for z in (39.57,42.71,46.34,49.29):band(f,0,w,z)
+  return
+ if i==2 and k in (29,39,41):return beck(f,h1,h2)
+ if i==2:
+  back(f,k,44.08);wedge(f,0,w,44.08,h1,h2,'Ashlar');return
+ if i==5:
+  s('Stone',0,w,39.24,39.88,-.32,0);cap(f,0,w,39.88)
+  return
+ if k==52:
+  # Closed end plane behind bridge. The link owns its own soffit and sidelights.
+  s('Split',0,w,32,35.92,-.3,0)
+  s('Stone',0,w,35.92,44.08,-.27,0)
+  return
+ if k in [0,1,5,51] or (k==8 and i==1):
+  plinth(f,0,w,35.85)
+  if w>2.5:
+   for a,b in [(0,.4),(w-.42,w)]:s('Stone',a,b,35.85,39.6,-.48,0)
+   glass(f,.4,w-.42,35.85,39.6,max(2,round(w/1.56)),5,-.43,.015,1)
+  else:s('Stone',0,w,35.85,39.6,-.32,0)
+  s('Stone',0,w,39.6,40.17,-.39,0)
+  margin=.245 if k in (0,51) else .09 if k==5 else 0
+  l,r=(0,w-margin) if k in (0,5) else (margin,w)
+  if margin:
+   a,b=(r,w) if k in (0,5) else (0,l)
+   s('Stone',a,b,40.17,42.74,-.315,0)
+  glass(f,l,r,40.17,42.74,max(1,round(w/1.32)),4,-.22,.068,1)
+  s('Stone',0,w,42.74,h,-.35,0)
+  return
+ if k==9:
+  # Dark return at the north end of the Carr-side row. No access assumed.
+  plinth(f,0,w,35.67)
+  s('Stone',0,1,35.67,h,-.29,0)
+  s('Stone',w-.68,w,35.67,h,-.29,0)
+  glass(f,1,w-.68,35.67,39.12,3,5,-.53,.015)
+  s('Stone',1,w-.68,39.12,h,-.29,0)
+  return
+ back(f,k,h)
+def porch_end():
+ # Open colonnade ahead of the setback wall under R12.
+ f=Run([-8.26,-27.81],[-22.54,-27.81]);w=f.w
+ plinth(f,0,w,35.85)
+ for a in [0,4.76,9.52]:
+  f.slab('Stone',a,a+.46,35.85,39.88,-.27,0)
+  glass(f,a+.46,a+4.76,35.85,39.83,3,5,-.24,.067)
+ plane(porch,lambda x,y:39.24,'Panel',True)
+ g=Run(q[48],q[47])
+ for x in np.linspace(.26,g.w-.33,4):pier(g,x,39.36,35.92,.51,-.27)
+ f=Run([7.56,-31.49],[2.46,-31.49]);f.slab('Stone',0,f.w,39.39,40.16,-.46,0)
+ f.slab('Cap',0,f.w,40.16,40.23,-.52,.042)
+ pier(f,2.52,39.4,35.88,.44,-.23)
+ # Close the two slivers at the porch returns.
+ for a,b in [([-8.26,-24.74],[-8.26,-27.81]),([-22.54,-27.81],[-22.54,-26.76])]:
+  g=Run(a,b);g.slab('Stone',0,g.w,32,39.88,-.24,0)
+def covers():
+ # Folded metal deck and edge overhang. Keep the study cap clear of the lantern.
+ for i,(poly,z) in enumerate(levels):
+  if i not in (2,3,4):plane(poly,z,'Roof')
+ def lid(poly,z,thick,rib):
+  plane(poly,z,'Green')
+  plane(poly,lambda x,y:z(x,y)-thick,'Fold',True)
+  for pg in sh.get_parts(poly):
+   for a,b in zip(orient(pg).exterior.coords,orient(pg).exterior.coords[1:]):
+    f=Run(a,b)
+    face('Fold',[[*a,z(*a)-thick],[*b,z(*b)-thick],[*b,z(*b)],[*a,z(*a)]])
+    face('Rib',[[*a,z(*a)],[*b,z(*b)],[*b,z(*b)+.034],[*a,z(*a)+.034]])
+  xl,yl,xr,yr=poly.bounds
+  for y in np.arange(yl+.14,yr-.035,rib):
+   p=box(xl,y,xr,y+.026)&poly
+   if p.area<.0001:continue
+   plane(p,lambda x,y:z(x,y)+.025,'Rib')
+   for g in sh.get_parts(p):
+    for a,b in zip(orient(g).exterior.coords,orient(g).exterior.coords[1:]):
+     face('Green',[[*a,z(*a)],[*b,z(*b)],[*b,z(*b)+.025],[*a,z(*a)+.025]])
+ lid(box(-23.52,-95.94,.21,-27.57)-box(-24,-72.74,-10.95,-62.98),hroof,.335,.61)
+ lid(box(-24.71,-73.12,-10.59,-62.63),lambda x,y:51.773,.31,.67)
+ lid(box(15.19,-36.63,24.83,-27.32),topst,.335,.52)
+ # Southeast gable, a separate steeper ribbed pitch.
+ pitch=lambda x,y:42.572-.68*(x-26.54)
+ lid(box(26.54,-57.85,30.21,-37.25),pitch,.204,.393)
+ ridge=Run([26.54,-37.25],[26.54,-57.85])
+ ridge.slab('Stone',0,20.6,39.74,42.53,0,.37)
+ ridge.slab('Fold',0,20.6,42.53,42.572,0,.40)
+ for x,y in [(23.76,37.84),(21.93,57.27)]:
+  Run([x,-y],[26.17,-y]).slab('Stone',0,26.17-x,39.75,42.565,-.19,.16)
+ for y in [-37.38,-57.28]:
+  f=Run([29.53,y],[26.54,y]) if y>-40 else Run([26.54,y],[29.53,y])
+  wedge(f,0,f.w,39.748,pitch(*f.a),pitch(*(f.a+f.u*f.w)),'Stone')
+  pts=[(26.56,40.12),(28.98,40.12),(26.56,42)]
+  face('GlassLow',[[x,y+(.013 if y>-40 else -.013),z] for x,z in (pts[::-1] if y>-40 else pts)])
+ # Ridge offset and localized housings fitted to the different measured roof bands.
+ ax=Run([0,0],[1,0])
+ def mass(a,b,y,t,h):
+  ax.slab('Ashlar',a,b,39.735 if a>11.32 else 44.063,h-.07,y,t)
+  ax.slab('Cap',a-.05,b+.05,h-.07,h,y-.05,t+.05)
+ mass(.4,2.01,37.5,94.1,45.303);mass(2.91,5.08,108.7,114.42,45.09)
+ for a,b,y,t,h in [(12.2,15,50.52,57.1,42.43),(17,25.55,45.95,49.1,43.31),(16.65,22.65,38.6,41.38,42.26)]:
+  mass(a,b,y,t,h)
+  g=Run([b,-y],[a,-y]);grille(g,.2,g.w-.2,h-1.14,h-.18)
+ # Surveyed secondary bands. Do not assume a regular vent lattice over R01.
+ for x,y,dx,dy,H in [(18.42,61.2,7.12,2.73,41.15),(18.45,64.75,1.21,3.74,41.22),
+                     (19.7,67.72,1.12,1.89,41.19),(19.55,74.84,1,2.42,40.93),
+                     (21.88,80.13,1.76,5.42,41.37),(22.07,54.15,4.73,2.17,42.425)]:
+  mass(x-dx/2,x+dx/2,y-dy/2,y+dy/2,H)
+ # Narrow R23 returns near the clerestory, independent of the ridge plane.
+ ax.slab('Bead',-.075,.79,47.592,47.666,45.86,60.26)
+ for t in np.arange(46.12,60.22,1.52):ax.slab('Fold',-.07,.66,47.49,47.60,t,t+.054)
+def build():
+ covers()
+ for args in perimeters():side(*args)
+ porch_end()
+ save({k:v for k,v in maps().items() if k in pool})
+if __name__=='__main__':build()

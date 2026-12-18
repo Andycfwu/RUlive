@@ -1,0 +1,93 @@
+{
+  "campus": "Livingston",
+  "release": "environment",
+  "units": "metres",
+  "horizontal": "EPSG:6526",
+  "vertical": "NAVD88",
+  "origin": [
+    155235,
+    187849,
+    35
+  ],
+  "owners": {
+    "ground": "Bare earth, finished grade, bed limits, walks, walls, ramps, stairs, curbs, drainage cuts, railings attached to site structures, markings and paving finishes",
+    "site": "Vegetation, planting finishes, furnishings, signs, freestanding lights, racks, nonstructural fixtures, drain covers and other detached objects",
+    "qa": "Independent reference and combined-scene review, new photo requests and verification findings only",
+    "b1": [
+      "RUL_CARR",
+      "RUL_BECK",
+      "RUL_A"
+    ],
+    "b2": [
+      "RUL_LSH",
+      "RUL_RBS",
+      "RUL_B"
+    ],
+    "b3": [
+      "RUL_TILLETT",
+      "RUL_C"
+    ],
+    "b4": [
+      "RUL_LSC",
+      "RUL_DIN",
+      "RUL_BRIDGE"
+    ],
+    "master": "Source contracts, approved surface revisions, inventory IDs, shared kit and viewer, packaging, collision, release queue and acceptance"
+  },
+  "buildingSource": "master-round-7-combined/inputs.json",
+  "sourceOverrides": {
+    "RUL_TILLETT": "tillett-hall/round-4/tower-fit"
+  },
+  "tasks": {
+    "G01": {
+      "owner": "ground",
+      "zone": "01",
+      "scope": "Classify all 16 priority ground rows in zone 01. Establish the stair and adjoining grade constraints near Henry’s."
+    },
+    "Q01": {
+      "owner": "qa",
+      "zone": "01",
+      "scope": "Independent baseline review of the Henry’s approach in 0991–0996, including blind spots and a repeatable walk."
+    },
+    "S01": {
+      "owner": "site",
+      "zone": "01",
+      "scope": "Reconcile the existing Henry’s furniture, tree and planting records against 0991–0996 and the aerial. No placement changes."
+    },
+    "B1": {
+      "owner": "b1",
+      "zone": "01",
+      "scope": "Henry’s fixed entrance and threshold contacts in RUL_A. Note offsets to the wall, trees and stair."
+    },
+    "B2": {
+      "owner": "b2",
+      "zone": "14",
+      "scope": "Lucy Stone sill and jamb evidence. Summarize control families and their limits."
+    },
+    "B3": {
+      "owner": "b3",
+      "zone": "13,14",
+      "scope": "Tillett N3 and WalkPosts support footprints and embedment evidence from tower-fit, including controls across the zone boundary."
+    },
+    "B4": {
+      "owner": "b4",
+      "zone": "09,10",
+      "scope": "Student Center patio sill controls and Dining crossing constraints, retaining closed hosts and the separate bridge."
+    }
+  },
+  "gates": [
+    "Parallel evidence only. B1–B4 are optional interface notes, never a direction to reopen all buildings.",
+    "Master resolves G01/Q01/S01 and the A contacts before authorizing a bounded site patch. No automatic unlock.",
+    "Master freezes the accepted finished surface hash, then authorizes final site placement against that hash.",
+    "Master stages a single combined version. QA independently retests that version and reports to master. Only master accepts."
+  ],
+  "worktrees": {
+    "ground": "ground",
+    "site": "site",
+    "qa": "qa",
+    "b1": "building-1",
+    "b2": "building-2",
+    "b3": "building-3",
+    "b4": "building-4"
+  }
+}

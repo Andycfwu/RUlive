@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livingston outdoors · Scarlet Atlas</title>
+<style>
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#222e2c;background:#f7f6f1;--red:#a01c32;--rule:#cdcfc7;--green:#186456}*{box-sizing:border-box}body{margin:0 auto;max-width:1360px;padding:0 4% 72px}a{color:var(--red);font-weight:600;text-underline-offset:4px}header,nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:21px 0;border-bottom:3px solid var(--red)}nav{gap:22px;font-size:14px}.cap,.tag{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.13em;color:var(--red)}h1,h2{font-family:Georgia,serif;font-weight:normal;margin:12px 0;line-height:1.1;letter-spacing:-.035em}h1{font-size:clamp(38px,4.3vw,68px)}h2{font-size:34px}section{margin-top:34px}section+section{border-top:1px solid var(--rule);padding-top:24px}p{margin:8px 0 14px;max-width:870px}small,.small{font-size:13px;color:#485451}.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin:12px 0}select,input,button{border:1px solid #b0b6af;border-radius:6px;font:inherit;background:white;color:inherit;max-width:100%;padding:9px 12px}button,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #da885a}button.on{background:var(--green);border-color:var(--green);color:white}#scene,#photo{background:#182421;display:grid;place-items:center;position:relative;min-height:180px}img{max-width:100%;display:block}#picture{width:100%;aspect-ratio:1280/888;object-fit:contain}#photo a{position:absolute;inset:0}#original{height:100%;width:100%;object-fit:contain}.tag{position:absolute;top:12px;left:12px;padding:5px 8px;background:#fcfbf2ee;color:#253a33;pointer-events:none}#note{font-size:17px}.desk{display:grid;grid-template-columns:1fr 1.24fr;gap:25px;align-items:start;margin:20px 0}#map{width:100%;background:#e2e7dd;border:1px solid var(--rule)}#map text{font:700 13px Arial;fill:#273a35}#map circle{stroke:#fff;stroke-width:.55;cursor:help}.strip{display:flex;gap:7px;flex-wrap:wrap;padding:10px 0}.strip button{font-size:13px;padding:5px 11px}#aerial{width:100%;margin:10px 0}#detail{background:white;padding:14px 16px;border-left:3px solid var(--red)}.scroll{max-height:510px;overflow:auto;border-bottom:1px solid var(--rule);margin-top:12px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--rule);vertical-align:top}th{background:#e5e9df;position:sticky;top:0;text-align:left}td em{font-style:normal;color:var(--green);font-weight:600}tr:hover{background:#eeeae0}#rows{min-width:790px}.metric{margin-top:14px;color:var(--green);font-weight:600}#lead{padding:9px 0}.block{display:inline-block;padding:0 16px 0 0}#zones{min-width:570px}#link{display:inline-block}footer{margin:36px 0}#search{min-width:200px}#view{font-weight:600}
+@media(max-width:760px){.grid,.desk{grid-template-columns:1fr}.desk{gap:8px}#photo{height:300px}nav{gap:14px}h2{font-size:29px}.flex{gap:6px}#view{width:100%}}
+</style>
+<header><b>SCARLET ATLAS &nbsp; / &nbsp; LIVINGSTON</b><nav><a href="#compare">Compare</a><a href="#audit">Zones</a><a href="#inventory">Inventory</a><a href="http://127.0.0.1:4177/?v=environment">Open campus ↗</a></nav></header>
+<section id="compare"><div class="cap">Round 8 · Field review</div><h1>Livingston at walking height</h1>
+<p id="lead">Switch between the same camera in both releases. The field photo is a reference from a nearby viewpoint. Select it for a larger view.</p>
+<div class="flex"><select id="view" aria-label="Comparison view"></select><div><button id="old">Round 7</button> <button id="new" class="on">Round 8</button></div><a id="link">Open in map ↗</a></div>
+<div class="grid"><div id="scene"><img id="picture" alt="Campus rendering"><span id="edition" class="tag"></span></div><div id="photo"><a id="full" target="_blank"><img id="original" alt="Reference"></a><span id="label" class="tag"></span></div></div>
+<div id="position" class="small"></div><p id="note"></p><div id="cost" class="small"></div></section>
+<section id="audit"><div class="cap">15 open zones · 0 signed off</div><h2>Evidence by location</h2>
+<p>Choose a zone for its aerial view and field priorities. Red marks indicate verified presence. Green marks show inferred features. Coordinates and dimensions remain estimates. The outlines include Rutgers buildings beyond the modeled area.</p>
+<div id="tabs" class="strip"></div><div class="desk"><div><svg id="map" viewBox="0 0 660 660" role="img" aria-label="North-up Rutgers building footprints and outdoor inventory locations"></svg><small>North up · 660 m square · orange crosses show inherited grade flags · blue squares mark persistent ground differences</small></div>
+<div><b id="zoneName"></b><img id="aerial" alt="Rendered zone overview"><div id="detail"></div></div></div>
+<div class="scroll"><table id="zones"><thead><tr><th>Zone</th><th>Prior</th><th>Added</th><th>Moved</th><th>Verified</th><th>Inferred</th><th>Ground Δ &gt; 25 cm</th><th>Grade flags</th></tr></thead><tbody id="areaRows"></tbody></table></div>
+<p class="small">Counts refer to inventory rows. A table, an umbrella and each of its chairs may have separate rows. Ground differences compare modeled surfaces to 2023 ground returns in sampled cells. Neither a flag nor a large difference proves a modeling error.</p></section>
+<section id="inventory"><div class="cap">Field ledger</div><h2>Find an outdoor feature</h2>
+<div class="flex"><select id="area" aria-label="Zone"></select><select id="cat" aria-label="Feature type"></select><select id="certainty" aria-label="Presence"><option value="">Any confidence</option><option>verified</option><option>inferred</option><option>unknown</option></select><input id="search" type="search" placeholder="Search name, photo ID, mesh" aria-label="Search inventory"></div>
+<div id="summary" class="metric"></div>
+<div class="scroll"><table id="rows"><thead><tr><th>Feature</th><th>Model E / N / H (m)</th><th>Evidence</th><th>Open question</th></tr></thead><tbody id="items"></tbody></table></div>
+<p class="small">An empty result means no individual record matches. Continuous geometry such as ramps, roads, retaining walls and building-mounted fixtures may exist without an entry. A nearby vertex alone cannot confirm an older object.</p></section>
+<section><div class="cap">Local Chromium · 1,280 × 888</div><h2>Rendering cost</h2><p id="metrics"></p><p class="small">Median draw calls and submitted triangles across 11 pairs in software WebGL. Load times reflect one local run per build. These figures do not measure sustained frame rate or device performance.</p></section>
+<footer><nav><a href="../README.md">Methods</a><a href="../PHOTOS_NEEDED.md">Photos needed</a><a href="../assets/inventory.csv">Inventory CSV</a><a href="../assets/coverage.csv">Category gaps</a><a href="../assets/grade-review.csv">Grade checks</a><a href="../assets/priority-ground.csv">39 ground checks</a><a href="../assets/tiles.csv">Terrain samples</a></nav></footer>
+<script>
+const data=/*DATA*/,get=id=>document.getElementById(id),fmt=n=>(+n).toLocaleString('en-US')
+const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let previous=false
+data.shots.forEach((s,i)=>get('view').add(new Option(String(i+1).padStart(2,'0')+'  '+s.label,i)))
+function shot(){
+ const s=data.shots[+get('view').value],p=previous?'before':'after'
+ get('picture').src=s.name+'-'+p+'.jpg'
+ get('edition').textContent=previous?'Round 7':'Round 8'
+ get('old').classList.toggle('on',previous);get('new').classList.toggle('on',!previous)
+ get('link').href='http://127.0.0.1:4177/?v=environment#'+s.id+'/'+s.index
+ get('note').textContent=s.note;get('position').textContent=s.position
+ get('original').src=get('full').href=s.ref?'../../master-round-6/field-2026-12-17/thumbs/IMG_'+s.ref+'.jpg':s.name+'-'+(previous?'after':'before')+'.jpg'
+ get('label').textContent=s.ref?'Field · '+s.ref:previous?'Round 8':'Round 7'
+ get('cost').textContent='Draw calls  '+s.old.calls+' → '+s.calls+'     /     Submitted triangles  '+fmt(s.old.triangles)+' → '+fmt(s.triangles)
+}
+get('old').onclick=()=>{previous=true;shot()};get('new').onclick=()=>{previous=false;shot()};get('view').onchange=shot;shot()
+const outline=data.polys.map(p=>'<polygon fill="#bcc8bc" stroke="#899e90" stroke-width=".7" points="'+p+'"/>').join('')
+get('area').add(new Option('All zones',''))
+get('cat').add(new Option('All features',''))
+for(const k of data.categories.concat('Field checks'))get('cat').add(new Option(k,k))
+function filter(){
+ const zone=get('area').value,cat=get('cat').value,c=get('certainty').value,q=get('search').value.trim().toLowerCase()
+ const list=data.points.filter(r=>(!zone||r.zone===zone)&&(!cat||r.category===cat)&&(!c||r.presence===c)&&(!q||Object.values(r).join(' ').toLowerCase().includes(q)))
+ const marks=list.filter(r=>r.E).sort((a,b)=>a.presence.localeCompare(b.presence)).map(r=>'<circle cx="'+(r.E-154945)+'" cy="'+(187975-r.N)+'" r="'+(r.presence==='verified'?4:2.4)+'" fill="'+(r.presence==='verified'?'#b20b33':'#146450')+'"><title>'+escapeText(r.feature+' · '+r.id)+'</title></circle>').join('')
+ const grades=data.grade.filter(r=>!zone||r.zone===zone).map(r=>'<path d="M'+(r.E-154948)+' '+(187972-r.N)+'l6 6m0 -6l-6 6" stroke="#e67507" fill="none" stroke-width="1.4"/>').join('')
+ const hot=data.hotspots.filter(r=>!zone||r.zone===zone)
+ const checks=hot.map(r=>'<rect x="'+(r.E-154948)+'" y="'+(187972-r.N)+'" width="6" height="6" fill="#15589c" stroke="#fff" stroke-width=".5"><title>'+escapeText(r.mesh)+' · '+r.delta_mm+' mm</title></rect>').join('')
+ get('map').innerHTML=outline+marks+grades+checks+'<path d="M20 623v6h100v-6" stroke="#263937" fill="none" stroke-width="2"/><text x="20" y="618">100 m</text><text x="19" y="26">↑ N</text>'
+ get('summary').textContent=fmt(list.length)+' records · '+fmt(list.filter(r=>r.presence==='verified').length)+' verified for presence'
+ get('items').innerHTML=list.map(r=>'<tr><td><b>'+escapeText(r.feature)+'</b> · '+r.zone+'<br><small>'+r.id+'</small></td><td>'+(r.E?[r.E,r.N,r.H].map(v=>(+v).toFixed(2)).join(' / '):'Extent unresolved')+'<br><small>'+escapeText(r.mesh)+'</small></td><td><em>'+r.presence+'</em> · '+r.status+'<br><small>'+escapeText(r.source)+'</small></td><td>'+escapeText(r.missing)+'</td></tr>').join('')
+}
+function select(z){
+ const k=data.zones.find(r=>r.zone===z),r=data.req.find(i=>i.zone===z)
+ get('area').value=z;get('cat').value=get('certainty').value=get('search').value=''
+ for(const b of get('tabs').children)b.classList.toggle('on',b.textContent===z)
+ get('zoneName').textContent=z+'  /  '+k.name+'  ·  '+k.added+' added, '+k.moved+' moved'
+ get('aerial').src='z'+z+'.jpg'
+ get('detail').innerHTML='<b>P'+r.priority+' · '+escapeText(r.location)+'</b><br>'+escapeText(r.camera)+'. Face '+escapeText(r.direction)+'. Check '+escapeText(r.missing)+'.<br><small>Review '+escapeText(r.existing)+' first.</small>'
+ filter()
+}
+for(const r of data.zones){
+ const b=document.createElement('button');b.textContent=r.zone;b.title=r.name;b.onclick=()=>select(r.zone);get('tabs').append(b)
+ get('area').add(new Option(r.zone+'  '+r.name,r.zone))
+ get('areaRows').insertAdjacentHTML('beforeend','<tr><td>'+r.zone+' '+r.name+'</td>'+[r.prior,r.added,r.moved,r.verified_presence,r.inferred,r.over_25cm+' / '+fmt(r.ground_samples),r.legacy_grade_flags].map(n=>'<td>'+n+'</td>').join('')+'</tr>')
+}
+get('area').onchange=()=>{if(get('area').value)select(get('area').value);else{for(const b of get('tabs').children)b.classList.remove('on');filter()}}
+get('cat').onchange=get('certainty').onchange=get('search').oninput=filter
+select('10')
+const [a,b]=data.stats
+get('metrics').textContent='Draw calls rose from '+a.calls+' to '+b.calls+'. Submitted triangles changed from '+fmt(a.tris)+' to '+fmt(b.tris)+'. First view took '+(a.load/1000).toFixed(2)+' s in Round 7 and '+(b.load/1000).toFixed(2)+' s in Round 8.'
+</script></html>

@@ -1,0 +1,62 @@
+const fs=require('fs'),assert=require('node:assert/strict')
+const {chromium}=require('../../../../master-round-5/node_modules/playwright-core')
+const master='../../../master-round-5/'
+const source=fs.readFileSync(master+'build/audit.html','utf8')
+const base=fs.readFileSync(master+'assets/RuLive-Master.glb')
+assert.equal(require('crypto').createHash('sha256').update(base).digest('hex'),'7d65ac3a8071b264e6275d6ec19f15f9a8d9d8ead3442aae6e1536f659527061')
+assert(source.includes(base.toString('base64').slice(-2048)))
+const cams={
+ court:[[28,-15.4,37.15],[14,-32,40.39],54],
+ dining:[[8.3,-19.2,36.88],[11,-34,37.6],44],
+ stair:[[38,-19,36.94],[22,-32,41.3],51],
+ carr:[[49,-48,36.9],[27,-47,38.86],46],
+ club:[[-46,-64,36.94],[-23.9,-67.4,41.62],48],
+ 'club-near':[[-36,-66.5,36.87],[-24,-67.2,38.3],46],
+ beck:[[-43,-92,37],[-19,-65,41],49],
+ south:[[37,-133,37], [6,-102,38.75],51],
+ service:[[54,-82,36],[24,-77,37.98],57],
+ north:[[-31,-8,36.93],[-12,-29,40.6],54],
+ roof:[[57,-70,134],[0,-60,41],64],
+ 'bridge-nw':[[-26,-12.5,36.9],[0,-12.5,38.7],43],
+ 'bridge-se':[[24,-14.5,36.93],[0,-13.5,38.9],45],
+ 'under-nw':[[-6,-13,36.85],[5,-13,37.38],63],
+ 'under-se':[[6,-13,36.85],[-4,-13,37.28],63],
+ 'joint-lsc':[[-9,-13,36.96],[0,-2,38.44],53],
+ 'joint-din':[[11,-11,36.97],[.3,-24.2,39.42],53],
+ 'west-pair':[[-3.75,-8.4,36.86],[-3.7,1.2,37.24],42],
+ 'east-pair':[[4.1,-8.4,36.86],[4,1.25,37.24],42],
+ 'doors':[[.4,-8.9,36.85],[.5,2,37.5],55]
+}
+function xyz([u,v,h]){
+ const a=Math.PI/5,c=Math.cos(a),s=Math.sin(a)
+ return [45.817055+c*u+s*v,h-35,225.683638+s*u-c*v]
+}
+let views={}
+for(const [id,[eye,target,fov]] of Object.entries(cams))views[id]={eye:xyz(eye),target:xyz(target),fov}
+fs.writeFileSync('cameras.json',JSON.stringify(views,null,2)+'\n')
+const mode=process.argv[2], files={before:[],block:['.work/block.glb'],context:['model.glb','bridge/model.glb','.work/context.glb'],hall:['model.glb'],after:['model.glb','bridge/model.glb']}[mode]
+const inject=files.map(f=>'t.scene.add((await new Nr().parseAsync(Uint8Array.from(atob("'+fs.readFileSync(f).toString('base64')+'"),v=>v.charCodeAt(0)).buffer,"")).scene.children[0]),').join('')
+const change='t.scene.add(n.scene)'
+assert.equal(source.split(change).length,2)
+const html=source.replace(change,inject+change)
+;(async()=>{
+ const b=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+ try{
+ const page=await b.newPage({viewport:{width:960,height:600},offline:true,reducedMotion:'reduce'})
+ const errs=[];page.on('pageerror',e=>{console.error(e.message);errs.push(e.message)})
+ await page.route('http://localhost/',r=>r.fulfill({contentType:'text/html',body:html}))
+ await page.goto('http://localhost/')
+ await page.waitForSelector('canvas[data-camera="Campus"]',{timeout:60000})
+ await page.addStyleTag({content:'main > :not(canvas){display:none!important}'})
+ for(const [id,view] of Object.entries(views)){
+  if(process.argv[3]&&!process.argv[3].split(',').includes(id))continue
+  const actual=await page.evaluate(args=>window.probe(args),[id,view])
+  const err=Math.max(...[...view.eye,...view.target,view.fov].map((v,i)=>Math.abs(v-[...actual.eye,...actual.target,actual.fov][i])))
+  assert(err<1e-5)
+  const name='previews/'+mode+'-'+id+'.png'
+  const bytes=await page.screenshot({path:name})
+  console.log(id,err,actual.mainPassTriangles)
+ }
+ assert.deepEqual(errs,[])
+ }finally{await b.close()}
+})()
