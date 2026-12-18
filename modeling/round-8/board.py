@@ -1,4 +1,4 @@
-"""Round 8 pilot. Master pins once. Independent chats write only their own evidence packet."""
+"""Round 8 coordination. Each ticket has a separate owner and sealed handoff."""
 from pathlib import Path
 from collections import Counter
 import argparse, csv, hashlib, json, re, statistics, struct
@@ -108,7 +108,15 @@ def inspect(k):
     need(not d.is_symlink() and not d.parent.is_symlink(),'No linked packets')
     need(json.loads((d/'ticket.json').read_text())==ticket(k),'Stale base or assignment '+k)
     need((d/'STATUS.md').read_text().strip(),'Status missing')
+    for name in TASKS[k].get('required',[]):
+        p=d/name
+        need(p.is_file() and p.stat().st_size>0,'Missing handoff file '+name)
     for p in d.rglob('*'):
+        if str(p.relative_to(d))==TASKS[k].get('study'):
+            need(p.is_file() and not p.is_symlink() and 20<p.stat().st_size<=8*1024*1024,'Invalid study size or link')
+            with p.open('rb') as f:
+                need(f.read(12)==struct.pack('<4sII',b'glTF',2,p.stat().st_size),'Invalid study header')
+            continue
         need(not p.is_symlink() and p.suffix.lower() not in {'.glb','.gltf','.blend','.laz','.heic'},'Evidence only, no model copies or links '+str(p))
     rows=read(d/'findings.csv')
     need(rows and list(rows[0])==FIELDS,'Empty or malformed findings '+k)
@@ -119,6 +127,10 @@ def inspect(k):
         seen.add(r['id'])
         need(r['zone'] in TASKS[k]['zone'].split(','),'Wrong zone '+r['zone'])
         need(r['owner'] in PLAN['owners'] and r['confidence'] in ('verified','inferred','unknown'),'Bad owner or confidence')
+    if k in ('B1-02','B2-02'):
+        flags=read(d/'flags.csv')
+        expected={(r['E'],r['N']) for r in read(ROOT/'master-round-8/assets/priority-ground.csv') if r['zone'] in TASKS[k]['zone'].split(',')}
+        need(len(flags)==len(expected) and {(r['E'],r['N']) for r in flags}==expected,'Use one row per ground flag with original E and N strings')
     if k=='G01':
         pts=read(ROOT/'master-round-8/assets/priority-ground.csv')
         expected={r['E']+','+r['N'] for r in pts if r['zone']=='01'}

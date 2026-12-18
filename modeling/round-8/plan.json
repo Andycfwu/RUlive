@@ -73,6 +73,81 @@
       "owner": "b4",
       "zone": "09,10",
       "scope": "Student Center patio sill controls and Dining crossing constraints, retaining closed hosts and the separate bridge."
+    },
+    "G02": {
+      "owner": "ground",
+      "zone": "01",
+      "scope": "Build an isolated paving study at the lid and test the two approaches independently. Preserve the flight and S06.",
+      "prior": "G01",
+      "required": [
+        "sections.csv",
+        "edges.geojson",
+        "study.png"
+      ],
+      "study": "study.glb"
+    },
+    "S02": {
+      "owner": "site",
+      "zone": "01",
+      "scope": "Build a reusable café furniture study and give Ground the occupied footprints. Keep world placements on hold.",
+      "prior": "S01",
+      "required": [
+        "footprints.csv",
+        "variants.csv",
+        "study.png"
+      ],
+      "study": "study.glb"
+    },
+    "Q02": {
+      "owner": "qa",
+      "zone": "01",
+      "scope": "Identify the exact first collider. Deliver repeatable walking and tread tests before any integration.",
+      "prior": "Q01",
+      "required": [
+        "replay.cjs",
+        "walk.csv",
+        "treads.csv"
+      ]
+    },
+    "B1-02": {
+      "owner": "b1",
+      "zone": "12",
+      "scope": "Resolve both inherited Carr controls and relate the four zone 12 ground flags to the arcade and its approaches.",
+      "prior": "B1",
+      "required": [
+        "contacts.csv",
+        "flags.csv"
+      ]
+    },
+    "B2-02": {
+      "owner": "b2",
+      "zone": "06,07",
+      "scope": "Test Business School S08 and S09 against the current road and trace the five ground flags toward Beck.",
+      "prior": "B2",
+      "required": [
+        "clearances.csv",
+        "flags.csv"
+      ]
+    },
+    "B3-02": {
+      "owner": "b3",
+      "zone": "03,04",
+      "scope": "Check the two C passage seams and opposite door rails on the current site. Distinguish embedment from a route defect.",
+      "prior": "B3",
+      "required": [
+        "passages.csv",
+        "rails.csv"
+      ]
+    },
+    "B4-02": {
+      "owner": "b4",
+      "zone": "10",
+      "scope": "Test the two side entrances and the Club approach against the current fixtures, paving and trees.",
+      "prior": "B4",
+      "required": [
+        "doors.csv",
+        "obstacles.csv"
+      ]
     }
   },
   "gates": [

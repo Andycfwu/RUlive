@@ -33,6 +33,24 @@ class Contract(unittest.TestCase):
             if CHECKOUT!=tree(o):
                 with self.assertRaisesRegex(ValueError,'Expected'):check_tree(o)
 
+    def test_wave_two(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(b,'WORK',Path(tmp)):
+            k='S02'
+            b.claim(k)
+            d=b.packet(k)
+            with (d/'findings.csv').open('a') as f:
+                csv.writer(f).writerow(['S02-001','test','01','site','unknown','fixture','test','check'])
+            (d/'HANDOFF.md').write_text('Test')
+            with self.assertRaisesRegex(ValueError,'Missing handoff'):b.inspect(k)
+            for name in b.TASKS[k]['required']:(d/name).write_text('fixture')
+            study=d/'study.glb'
+            study.write_bytes(b'invalid header'*3)
+            with self.assertRaisesRegex(ValueError,'Invalid study'):b.inspect(k)
+            study.write_bytes(b.struct.pack('<4sII',b'glTF',2,24)+bytes(12))
+            self.assertIn('study.glb',b.inspect(k))
+            study.rename(d/'copy.glb')
+            with self.assertRaisesRegex(ValueError,'Evidence only'):b.inspect(k)
+
     def test_packets(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(b,'WORK',Path(tmp)):
             k='S01'

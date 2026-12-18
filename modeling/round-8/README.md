@@ -2,18 +2,13 @@
 
 [Copy the seven launch messages](index.html) · [Plain text](PROMPTS.md) · [Assignment registry](plan.json) · [Pinned inputs](baseline.json) · [Outdoor review](../../master-round-8/previews/index.html) · [Current scene](http://127.0.0.1:4177/?v=environment#A/13)
 
-**Stage 0 is ready. No specialist has started.** The existing Round 8 outdoors edition is the baseline for this coordinated pass. Keep its GLB, tools, inventory and screenshots intact. Only the master changes assignments, releases or shared systems. This plan governs the pilot. Earlier round prompts describe prior work.
+## Wave 2 · private studies and contact checks
 
-## Staffing and sequence
+The initial seven packets are sealed. Read the [master review](review-1/README.md) in the primary checkout. Locally generated links and evidence resolve there. Only master can change assignments, integrated assets, release status or the shared inventory. The evidence gate in plan.json is complete. Its master review permits only the two isolated studies listed below. The current ticket definitions and prompts govern this wave.
 
-1. Open **G01 Ground and hardscape** at Extra High. One owner reconciles raw earth, designed grades, all visible paving and the structures that hold it up. Several systems previously reshaped the same ground in succession. One person owns the cross-section from wall to path while master owns the public sampler and final mesh.
-2. Use **Q01 Independent QA and references** at High. Reuse the existing research coordinator if free and independent of the modeling work. Otherwise start one new QA chat. Form an expectation list from references before reading proposed corrections. Reserve a reverse view for the retest.
-3. Open **S01 Landscape and site assets** at High. Canopies, lanterns, furniture and planting often look alike from above and occupy the same space. One person reconciles IDs, quantities and clearances.
-4. Send **B1** to existing building chat 1 for Henry’s threshold constraints. Existing chats 2–4 can take B2–B4 when their interfaces are needed. All four stay assigned to their buildings. A contact note never requires rebuilding a facade. Pilot packet requirements below supersede the general modeling delivery list. High is appropriate for these checks.
+Launch G02, S02 and Q02 first. The four building chats can start B1-02 through B4-02 at the same time. All seven can proceed from the frozen environment and first packets alone. Each ticket declares its required filenames in plan.json. G02 and S02 may each include one isolated study.glb up to 8 MiB, plus source and previews. The board checks the binary header and size only. Supply a clean independent glTF validation report before any consideration for integration. Other tickets remain evidence and tests only. All findings, checks and studies stay in their assigned local packet. Never rerun a script that overwrites a sealed packet.
 
-G01, Q01, S01 and B1 may run together immediately. The assignments gather evidence and identify interfaces only. No new geometry, distribution, shared edits or release work is authorized by these prompts. Existing separate private building work can continue under its own brief. Do not run repeated whole-campus exports in parallel.
-
-**Pilot area.** Start with Henry’s Diner and the stair at the end of the umbrella row, photo sequence 0991–0996. Inspect the flight, both landings, rail, planting strip, pots, table row and LIV-HD-LID. Keep the S06 diner threshold separate. Its modeled center is about 30 m from the flagged brick points. Photos 0991–0992 show the pavilion and rail. Use 0993 and 0996 for context and 0994 for the reverse view. G01 also triages the remaining zone 01 ground flags. Only three of its 16 flags lie on the stair-side brick. The roughly 0.41–0.49 m differences there are an investigation trigger. Do not move the ground or add a step to erase a residual.
+Ground studies the pale walk and edge connections at Henry’s. Site develops furniture separately in local coordinates. QA prepares repeatable walk checks on the unchanged release. Resolve the proposed surface and all affected contacts before any world placement. Then request an independent retest on the exact staged candidate. Keep the original stair and landing levels until field ties justify a change.
 
 ## File and decision ownership
 
@@ -24,7 +19,7 @@ G01, Q01, S01 and B1 may run together immediately. The assignments gather eviden
 | Planting, site assets, ground-mounted signs and lamps, outdoor furniture, bins and hardware | Site | Own live material and mulch within the ground outline. Propose one kit variant and placement manifest per design. Reuse IDs. Ground owns the drain opening and load-bearing slab. |
 | Foundations, actual sill, recess, canopy on facade, attached sign or fixture and building-fixed rail | Assigned building chat | Record outward normal, left/center/right E,N,H and support polygon. Ground owns the landing and adjacent grades. Master controls intentional overlap and site cuts. |
 | Evidence gaps, correction routing and independent retest | QA | QA may observe any issue. Send a request to its owner. Never edit another packet or declare a correction accepted. |
-| Building and research archives | Existing owners under master coordination | Source files are read-only for this pilot. Propose photo deltas locally. Master folds them into the existing field list once after deduplication. |
+| Building and research archives | Existing owners under master coordination | Source files remain read-only. Propose photo deltas locally. Master folds them into the existing field list once after deduplication. |
 
 Use the ten source paths in [the pin](baseline.json) and the existing [building board](../README.md). The [Round 7 source list](../../master-round-7-combined/inputs.json) requires the Tillett tower-fit override. Source files establish lineage. Always check the combined host for actual current placement. The optional bridge remains a separate study with both walls closed. D is 4180, separate from Apartments B. Beck NE is the Business end. Keep F009 unresolved. Preserve five confirmed umbrella tables near Lucy Stone. No repeated patio portraits or occupied-space capture.
 
@@ -36,15 +31,15 @@ From the primary project folder, check the layout with `python3 modeling/round-8
 
 | Ticket | Folder in that directory | Branch |
 |---|---|---|
-| G01 | `ground` | `codex/r8-ground` |
-| Q01 | `qa` | `codex/r8-qa` |
-| S01 | `site` | `codex/r8-site` |
-| B1 | `building-1` | `codex/r8-building-1` |
-| B2 | `building-2` | `codex/r8-building-2` |
-| B3 | `building-3` | `codex/r8-building-3` |
-| B4 | `building-4` | `codex/r8-building-4` |
+| G02 | `ground` | `codex/r8-ground` |
+| Q02 | `qa` | `codex/r8-qa` |
+| S02 | `site` | `codex/r8-site` |
+| B1-02 | `building-1` | `codex/r8-building-1` |
+| B2-02 | `building-2` | `codex/r8-building-2` |
+| B3-02 | `building-3` | `codex/r8-building-3` |
+| B4-02 | `building-4` | `codex/r8-building-4` |
 
-Run each assignment inside its own checkout. Read evidence from the primary directory with absolute paths. The sampler and ticket tools locate that directory through Git. The pilot uses local, ignored packets only. Master reads all seven directories directly. No commit or push is needed for evidence. For later authorized code changes, review staged source and the local checks before committing to the assigned branch. Master reviews the diff against main and stages the combined result for QA. Never publish private evidence or include it in a PR. Integrate a new shared baseline between assignments, then bring each idle branch forward with a fast-forward when possible. Preserve divergent work for review.
+Run each assignment inside its own checkout. Read evidence from the primary directory with absolute paths. The sampler and ticket tools locate that directory through Git. This wave uses local, ignored packets only. Master reads all seven directories directly. No commit or push is needed for evidence. For later authorized code changes, review staged source and the local checks before committing to the assigned branch. Master reviews the diff against main and stages the combined result for QA. Never publish private evidence or include it in a PR. Integrate a new shared baseline between assignments, then bring each idle branch forward with a fast-forward when possible. Preserve divergent work for review.
 
 Master checks from the primary checkout
 
@@ -55,17 +50,17 @@ D=modeling/round-8
 "$P" -B "$D/ground.py" 155138.45470 187803.76975
 ~~~
 
-- **Claim** with `board.py claim G01` using the correct ID. The command creates an exclusive directory in `modeling/round-8/work/` with an immutable ticket, status and findings header. It refuses existing claims. To resume a known session, verify its ticket and ownership first. Other chats leave it alone. Do not delete or overwrite an abandoned claim. Master issues a new ID.
+- **Claim** with `board.py claim G02` using the correct ID. The command creates an exclusive directory in `modeling/round-8/work/` with an immutable ticket, status and findings header. It refuses existing claims. To resume a known session, verify its ticket and ownership first. Other chats leave it alone. Do not delete or overwrite an abandoned claim. Master issues a new ID.
 - **Work** only inside that ticket. Start STATUS.md with Working, Blocked or Ready for review. At each meaningful checkpoint give the question, progress and next dependency. Record a blocker immediately and continue unaffected work. A chat cannot wake other chats through a file. Send the master a short checkpoint when a decision is needed. There is no background polling.
-- **Findings** use the generated CSV header. IDs are unique within a ticket and prefixed by the ticket ID. The subject is an existing feature/control ID, root plus named contact, or exact coordinates. G01 must use the literal E,N pair as a single quoted field for all 16 rows. The owner is the person who would fix it, one of ground, site, qa, b1, b2, b3, b4, master. Use verified, inferred or unknown for the stated finding. Split a verified presence and an estimated measurement if necessary. Only the master assigns permanent IDs to new geometry.
-- **Submit** with `board.py submit G01` after adding HANDOFF.md, checks, dependencies and precise photo deltas. Submission seals the packet with hashes. Leave it read-only afterwards. Cross-ticket disagreements on the same subject are expected. Master links them to a single action. A private result stays provisional until integrated and retested. The guard detects changes to pinned files and sealed packets. It cannot stop arbitrary writes or recover deleted files.
+- **Findings** use the generated CSV header. IDs are unique within a ticket and prefixed by the ticket ID. The subject is an existing feature/control ID, root plus named contact, or exact coordinates. In B1-02 and B2-02 preserve exact E and N strings in separate columns in flags.csv. The owner is the person who would fix it, one of ground, site, qa, b1, b2, b3, b4, master. Use verified, inferred or unknown for the stated finding. Split a verified presence and an estimated measurement if necessary. Only the master assigns permanent IDs to new geometry.
+- **Submit** with `board.py submit G02` after adding HANDOFF.md, checks, dependencies and precise photo deltas. Submission seals the packet with hashes. Leave it read-only afterwards. Cross-ticket disagreements on the same subject are expected. Master links them to a single action. A private result stays provisional until integrated and retested. The guard detects changes to pinned files and sealed packets. It cannot stop arbitrary writes or recover deleted files.
 - **Priorities** are first access and physical conflicts, then recognizable missing features, then visible finish issues. For every uncertain item give campus, building, side, level, reference and the smallest missing fact. Capture requests include camera position, direction and priority after existing evidence has been exhausted. Keep local requests in the packet and refer to [Photos Needed](../../master-round-8/PHOTOS_NEEDED.md) and [the research list](../../research/livingston/PHOTOS_NEEDED.md). Ask Andy only for unresolved identifications or genuinely new field evidence.
 
 Example finding, illustrating format only
 
 ~~~csv
 id,subject,zone,owner,confidence,evidence,finding,next_check
-G01-001,"155136.75,187797.25",01,ground,verified,master-round-8/assets/priority-ground.csv,Brick is 476 mm below the local 2023 median in this screen,Check both landings before inferring the cause
+G02-001,"155136.75,187797.25",01,ground,verified,master-round-8/assets/priority-ground.csv,Brick is 476 mm below the local 2023 median in this screen,Check both landings before inferring the cause
 ~~~
 
 ## Surface and evidence contract
