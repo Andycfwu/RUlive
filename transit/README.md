@@ -113,3 +113,17 @@ Each accepted full snapshot goes into one hash per feed at `rulive:transit:v1:<G
 The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries Redis on the next successful feed poll. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery still uses the existing on-demand readers.
 
 With the local instance running, `npm run test:redis` uses unique temporary keys and synthetic records. It checks independent clients, expiry, ordering, notifications and reconnection without querying TripShot.
+
+## Real-time API and Server-Sent Events (3D.4D)
+
+Start Redis as above. In a second terminal run `npm run api` from transit. It binds to 127.0.0.1:4191 and uses TRANSIT_REDIS_URL or the local Redis default. It never polls TripShot. In a third terminal run `TRANSIT_REDIS_URL=redis://127.0.0.1:6391 npm run ingest` to publish once. Append `-- --watch` for supervised live refreshes. Stop each process with Ctrl+C after testing.
+
+- `curl -i http://127.0.0.1:4191/v1/snapshot` returns version (GTFS archive SHA-256), now (Unix seconds), buses and arrivals. Each feed is the existing web API payload or null if unavailable. Empty arrays represent valid feeds. One available feed is enough for HTTP 200. Both unavailable gives 503.
+- `curl -N http://127.0.0.1:4191/v1/events` opens an SSE stream, including when waiting for data. Every connection starts with a named **snapshot** event containing the full state. **buses** and **arrivals** events each replace only that feed. JSON null clears the corresponding feed. EventSource retries after three seconds and receives a new snapshot without replay. Heartbeat comments arrive every 15 seconds.
+- `curl -i http://127.0.0.1:4191/health` reports Redis reads, subscription readiness, both feed timestamps and connected clients. HTTP 200 requires both fresh feeds and a working Redis subscription.
+
+Consumers should check the schedule version, age records using server time, clear GPS and predictions after 90 seconds from their report times, and drop passed arrivals locally. Whole-feed expiry sends null. Individual countdown changes do not generate network events.
+
+One subscriber per API process serves all viewers. Timestamp notifications trigger Redis reads and a five-second reconciliation repairs missed notifications. A slow stream with over 1 MiB queued is disconnected on the next broadcast. No event history is kept. The service is loopback only. The web UI continues on its existing endpoints pending same-origin integration.
+
+Run `npm run test:redis` against the local Redis instance to include HTTP, multi-client stream, expiry, resync and reconnect tests. They use isolated synthetic keys and ephemeral API ports.

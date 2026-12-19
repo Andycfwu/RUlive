@@ -14,8 +14,9 @@
   "preview:https": "node scripts/preview-https.mjs",
   "check:https": "node scripts/check-https.mjs",
   "redis:local": "mkdir -p .preview/redis && PATH=\"$PATH:$PWD/.preview/bin\" redis-server --bind 127.0.0.1 --port 6391 --save \"\" --appendonly no --dir .preview/redis",
-  "test:redis": "node --experimental-strip-types --test tests/redis.integration.mjs",
-  "redis:inspect": "node --experimental-strip-types ingestion/inspect.ts"
+  "test:redis": "node --experimental-strip-types --test tests/*.integration.mjs",
+  "redis:inspect": "node --experimental-strip-types ingestion/inspect.ts",
+  "api": "node --experimental-strip-types api/main.ts"
  },
  "dependencies": {
   "@googlemaps/polyline-codec": "^1.0.28",

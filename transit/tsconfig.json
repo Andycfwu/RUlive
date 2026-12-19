@@ -24,6 +24,7 @@
     "next-env.d.ts",
     "core/**/*.ts",
     "ingestion/**/*.ts",
+    "api/**/*.ts",
     "app/**/*.ts",
     "app/**/*.tsx",
     ".next/types/**/*.ts",
