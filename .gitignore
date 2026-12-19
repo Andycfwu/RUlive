@@ -50,3 +50,21 @@ vendor/
 .env*
 /modeling/round-8/work/
 /modeling/round-8/runs/
+
+# Transit web client
+!/transit/package*.json
+!/transit/tsconfig.json
+!/transit/*.config.*
+!/transit/README.md
+!/transit/app/*.ts
+!/transit/app/*.tsx
+!/transit/app/*.css
+!/transit/scripts/*.mjs
+/transit/.gtfs/
+/transit/app/gtfs.json
+!/transit/tests/*.mjs
+/transit/.next/
+/transit/out/
+!/transit/server/*.mjs
+!/transit/app/api/vehicles/route.ts
+!/transit/app/api/arrivals/route.ts

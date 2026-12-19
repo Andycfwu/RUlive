@@ -1,0 +1,41 @@
+# RuLive Transit · TripShot vehicle positions and arrivals
+
+Run from the bus worktree's transit folder with Node 24 and npm. Use `npm ci` for a fresh checkout. Import the local schedule before first use, then run `npm run dev -- --hostname 127.0.0.1` to preview at http://127.0.0.1:4188. The phone preview needs the Next.js server. Run `npm run build` then `npm start -- --hostname <LAN-IP>` on a trusted network. Restart after rebuilding. The old static export cannot supply live positions.
+
+## Try it
+
+Choose Livingston Plaza, tap LX to reveal the next available TripShot ETA, swipe up from the handle or tap the time, then open an arrival. Tap a map marker for a tracked bus and its report time. Try More for routes outside your campus. Use the campus selector or search for a stop. Pin stop persists on this browser. On the expanded board select BL while pinned at Plaza to test a route that skips the stop. The location button toggles optional browser geolocation on localhost or HTTPS. Choosing a stop or campus manually stops tracking. System, Light and Dark are under the appearance button.
+
+## Automatic location
+
+On localhost or trusted HTTPS, the app requests browser location on open unless a saved pin or the location arrow preference disables startup. Routes remain available during the permission request. The arrow toggles automatic location and remembers the preference. Manual campus or stop selection pauses tracking for this session. A pin prevents automatic changes. A hidden tab releases its watch. Coordinates stay in memory and are discarded when tracking stops.
+
+The transit area follows the nearest TripShot stop and its campus tag. This approximates campus membership, especially near the Cook and Douglass boundary. Fixes over 150 metres in reported uncertainty or beyond 1 km from all stops leave the current selection unchanged. A 12–45 metre margin dampens jumps between nearby stops. The closest scheduled stop on the campus sets the first route shortcuts. Selecting a route restricts boarding suggestions to stops it serves. Search sorts by straight-line proximity. Swipe up to see up to three nearby alternatives within 1 km. Distances do not measure walking paths or establish boarding side.
+
+The private HTTP LAN link supports manual testing only. To test location on a physical phone, serve the app through a trusted HTTPS origin. No public hosting or certificate installation is part of this checkout.
+
+## Data boundary
+
+Use a local [Rutgers TripShot static GTFS archive](https://rutgers.tripshot.com/v1/gtfs.zip) saved at `.gtfs/source.zip` and run `npm run import:gtfs`. For an alternative location use `npm run import:gtfs -- /path/to/archive.zip`. This offline step validates the selected routes, stops, service dates and shapes before generating `app/gtfs.json` and the server-only `.gtfs/trips.json` index. The archive and generated data stay out of Git. The file modification time is used as the snapshot date. The app embeds derived transit data, so keep it local pending review of reuse terms.
+
+The December 18, 2026 Eastern snapshot covers 15 New Brunswick-area routes and 27 stops. The importer keeps scheduled variants and stop order, including repeated terminals. The map uses the most frequent pattern by trip count. A tracked bus detail shows its matched trip pattern. Campus groupings, colors and abbreviated titles are app metadata. The Eastern service calendar drives daily shortcuts, including overnight service. More includes off-day routes and shuttles. Shortcuts do not guarantee active buses. Review new route names, stop IDs and date-specific tests on refresh.
+
+The server reads [TripShot GTFS-RT VehiclePositions](https://rutgers.tripshot.com/v1/gtfs/realtime/vehiclePosition) on demand. Each visible page requests `/api/vehicles` about every 15 seconds. Each server process shares requests and backs off for 30 seconds on failure. Positions stay in memory. The app matches trip IDs to the imported network and tracks stable vehicle IDs. Unmatched trips, missing positions and reports 90 seconds old or older are excluded. Feed timestamps may differ from GPS acquisition times. Refresh the static archive and rebuild if the provider rotates trip IDs.
+
+## Marker motion
+
+The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape for up to 15 seconds. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. Interpolation can add up to one refresh interval of display lag. The marker stops at the latest matched position. TripShot arrival times and raw reports remain independent of this visual estimate.
+
+The client projects nearby reports onto the trip path, measures distance along the line, checks forward travel through turns and loop boundaries, and suppresses small position changes under four metres. Reports over 35 metres from the shape stay at their raw GPS coordinates. Long gaps over 35 seconds, changed paths and implausible jumps reset movement. These are local tuning choices. Reduced motion skips animation. A single frame loop runs while visible buses move.
+
+## Feed status
+
+LIVE indicates a fresh report for at least one displayed route. NO GPS means no fresh matched positions for those routes. OFF means positions are unavailable. Timings are app defaults, subject to provider review before public use. The separate `/api/arrivals` endpoint reads [TripShot TripUpdates](https://rutgers.tripshot.com/v1/gtfs/realtime/tripUpdate) with the same refresh and retry policy. Either feed can work independently.
+
+The board uses absolute future arrival times for scheduled trips and stops matched to the static network. It omits expired, skipped, canceled, unmatched and delay-only events. Duplicate terminal events with the same route, stop, vehicle and timestamp collapse into one row. The UI counts down using server time, shows whole minutes rounded down and displays Due under one minute. An empty prediction list does not imply that a bus will never arrive. There is no simulated or timetable fallback. Use [Rutgers](https://ipo.rutgers.edu/transportation/buses/nb) for travel information.
+
+MapLibre loads external styles and tiles from [OpenFreeMap](https://openfreemap.org/) using [OpenMapTiles](https://openmaptiles.org/). Basemap data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Map requests reveal the viewed area to the tile provider. The app does not transmit GPS coordinates to a transit service. The board remains usable without WebGL.
+
+## Checks
+
+Run `npm run check`, `npm test` and `npm run build`. With the preview running, use `npx playwright install chromium webkit` if needed and `npx playwright test`. Existing browser executables can be supplied via CHROME_PATH and WEBKIT_PATH. WebGL marker checks, swipe injection and simulated GPS tests target Chromium, with mobile flow and small-screen checks in both engines. Physical phone testing remains separate.

@@ -1,0 +1,305 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
+import { campusStyle } from "./mapStyle";
+import { paths, distance } from "./network";
+import { updateMotion, position, type Motion } from "./motion";
+import { stops, type Route, type Point } from "./network";
+import type { Vehicle } from "./useRealtime";
+type Props = {
+  buses: Vehicle[];
+  dark: boolean;
+  visible: Route[];
+  stop: number;
+  user: Point | null;
+  focus: number;
+  onStop: (id: number) => void;
+  onBus: (r: Route, i: Vehicle) => void;
+};
+export default function MapView(props: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<GLMap>();
+  const [error, setError] = useState(false);
+  const { dark, visible, stop, user, focus } = props;
+  const firstPositions = useRef<(() => void) | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    let m: GLMap;
+    try {
+      m = new GLMap({
+        container: host.current!,
+        style: campusStyle(dark),
+        center: stops[stop].point,
+        zoom: 14,
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        minZoom: 9,
+        maxZoom: 18,
+      });
+    } catch {
+      setError(true);
+      return;
+    }
+    m.on("error", () => setError(true));
+    m.on("idle", () => {
+      if (m.isStyleLoaded()) setError(false);
+    });
+    setMap(m);
+    return () => {
+      m.remove();
+    };
+  }, []);
+  const previousTheme = useRef(dark);
+  useEffect(() => {
+    if (!map || dark === previousTheme.current) return;
+    previousTheme.current = dark;
+    setError(false);
+    map.setStyle(campusStyle(dark), { diff: false });
+  }, [map, dark]);
+  useEffect(() => {
+    if (!map) return;
+    const markers: Marker[] = [];
+    function marker(
+      el: HTMLElement,
+      p: number[],
+      anchor: "bottom" | "center" = "center",
+    ) {
+      markers.push(
+        new Marker({ element: el, anchor }).setLngLat([p[0], p[1]]).addTo(map!),
+      );
+    }
+    function button(label: string, cls: string, action: () => void) {
+      const el = document.createElement("button");
+      el.className = cls;
+      el.title = label;
+      el.setAttribute("aria-label", label);
+      el.onclick = action;
+      return el;
+    }
+    for (const [name, x, y] of [
+      ["Busch", -74.459, 40.528],
+      ["Livingston", -74.441, 40.529],
+      ["College Ave", -74.456, 40.4975],
+      ["Douglass", -74.444, 40.484],
+      ["Cook", -74.433, 40.48],
+    ] as const) {
+      const label = document.createElement("div");
+      label.className = "campusLabel";
+      label.innerText = name;
+      marker(label, [x, y]);
+    }
+    const ids = new Set(visible.flatMap((r) => r.ids));
+    ids.add(stop);
+    for (const i of ids) {
+      const el = button(
+        stops[i].name,
+        "station" + (i === stop ? " chosen" : ""),
+        () => latest.current.onStop(i),
+      );
+      el.style.setProperty(
+        "--ink",
+        visible.length === 1 ? visible[0].color : "#283549",
+      );
+      if (i === stop) {
+        const tag = document.createElement("span");
+        tag.innerText = stops[i].name;
+        el.append(tag);
+      }
+      marker(el, stops[i].point);
+    }
+
+    function paint() {
+      if (!map || map.getSource("routes")) return;
+      map.addSource("routes", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: visible.map((r, j) => ({
+            type: "Feature",
+            properties: {
+              color: r.id === "LX" ? "#ed1028" : r.color,
+              offset: visible.length === 1 ? 0 : ((j % 3) - 1) * 3,
+            },
+            geometry: {
+              type: "LineString",
+              coordinates: paths[r.patterns[0].path],
+            },
+          })),
+        },
+      });
+      for (const border of [true, false])
+        map.addLayer({
+          id: border ? "edge" : "path",
+          type: "line",
+          source: "routes",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": border ? "#fff" : ["get", "color"],
+            "line-offset": ["get", "offset"],
+            "line-width": (visible.length === 1 ? 5 : 3.5) + (border ? 3 : 0),
+          },
+        });
+    }
+    map.on("style.load", paint);
+    if (map.getStyle()?.layers) paint();
+    function fit() {
+      if (!map) return;
+      const desktop = innerWidth >= 800;
+      const bounds = new LngLatBounds();
+      for (const r of visible)
+        for (const p of paths[r.patterns[0].path]) bounds.extend([p[0], p[1]]);
+      for (const bus of latest.current.buses) {
+        if (visible.some((r) => r.id === bus.route)) bounds.extend(bus.point);
+      }
+      if (!visible.length) bounds.extend(stops[stop].point);
+      if (
+        latest.current.user &&
+        distance(latest.current.user, stops[stop].point) < 1200
+      )
+        bounds.extend(latest.current.user);
+      const left = desktop ? 432 : 44;
+      const height = map.getContainer().clientHeight;
+      const safeTop =
+        parseFloat(
+          getComputedStyle(
+            map.getContainer().parentElement!.querySelector("header")!,
+          ).top,
+        ) || 14;
+      map.fitBounds(bounds, {
+        padding: {
+          top: Math.min(112 + safeTop, height * 0.3),
+          bottom: desktop
+            ? 48
+            : Math.min(visible.length === 1 ? 195 : 125, height * 0.34),
+          left,
+          right: 44,
+        },
+        duration: 0,
+        maxZoom: 15,
+      });
+    }
+    fit();
+    // Fit once if the initial feed arrives after map setup. Never follow later
+    // updates with the camera, or override a rider's pan or zoom.
+    const cancelFit = () => {
+      firstPositions.current = null;
+    };
+    if (!latest.current.buses.length) firstPositions.current = fit;
+    map.on("movestart", cancelFit);
+    map.on("resize", fit);
+    return () => {
+      cancelFit();
+      map.off("movestart", cancelFit);
+      map.off("resize", fit);
+      map.off("style.load", paint);
+      markers.forEach((m) => m.remove());
+      if (map.getLayer("path")) {
+        map.removeLayer("path");
+        map.removeLayer("edge");
+        map.removeSource("routes");
+      }
+    };
+  }, [map, visible, stop, focus, dark]);
+  const fleet = useRef(new Map<string, { marker: Marker; motion: Motion }>());
+  useEffect(() => {
+    const markers = fleet.current;
+    return () => {
+      markers.forEach(({ marker }) => marker.remove());
+      markers.clear();
+    };
+  }, [map]);
+  useEffect(() => {
+    if (!map) return;
+    if (props.buses.length && firstPositions.current) {
+      firstPositions.current();
+      firstPositions.current = null;
+    }
+    const active = new Set<string>();
+    const now = performance.now();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const moving = new Set<{ marker: Marker; motion: Motion }>();
+    for (const bus of props.buses) {
+      const route = visible.find((r) => r.id === bus.route);
+      if (!route) continue;
+      active.add(bus.id);
+      const previous = fleet.current.get(bus.id);
+      const shape = route.patterns[bus.pattern] ?? route.patterns[0];
+      const motion = updateMotion(
+        previous?.motion,
+        bus,
+        paths[shape.path],
+        now,
+      );
+      let marker = previous?.marker;
+      if (!marker) {
+        const el = document.createElement("button");
+        el.className = "bus";
+        el.innerHTML =
+          '<svg width="14" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="2" width="12" height="13" rx="3"/><path d="M2 10h12M5 12.5h1m4 0h1M5 15v2m6-2v2"/></svg>';
+
+        el.append(document.createTextNode(route.id));
+        marker = new Marker({
+          element: el,
+          anchor: "bottom",
+          subpixelPositioning: true,
+        })
+          .setLngLat(position(motion, now))
+          .addTo(map);
+      }
+      const entry = { marker, motion };
+      fleet.current.set(bus.id, entry);
+      moving.add(entry);
+      const el = marker.getElement();
+      el.lastChild!.textContent = route.id;
+      el.title = route.id + " bus " + (bus.label ?? "");
+      el.setAttribute("aria-label", el.title);
+      el.style.background = route.id === "LX" ? "#e40d27" : route.color;
+      el.onclick = () => latest.current.onBus(route, bus);
+    }
+    for (const [id, { marker }] of fleet.current) {
+      if (!active.has(id)) {
+        marker.remove();
+        fleet.current.delete(id);
+      }
+    }
+    // A single frame loop for visible markers. No React updates or camera moves.
+    let frame = 0;
+    function draw(time: number) {
+      for (const entry of moving) {
+        const { marker, motion } = entry;
+        const done = reduced.matches || time >= motion.start + motion.duration;
+        marker.setLngLat(position(motion, done ? Infinity : time));
+        if (done) moving.delete(entry);
+      }
+      if (moving.size) frame = requestAnimationFrame(draw);
+    }
+    draw(now);
+    return () => cancelAnimationFrame(frame);
+  }, [map, visible, props.buses]);
+  useEffect(() => {
+    if (!map || !user) return;
+    const el = document.createElement("div");
+    el.className = "gps";
+    const pin = new Marker({ element: el }).setLngLat(user).addTo(map);
+    return () => {
+      pin.remove();
+    };
+  }, [map, user]);
+  return (
+    <>
+      <div ref={host} className="map" />
+      <div className="credits">
+        <a href="https://openfreemap.org/">OpenFreeMap</a> ·{" "}
+        <a href="https://openmaptiles.org/">OpenMapTiles</a> ·{" "}
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> ·{" "}
+        <a href="https://rutgers.tripshot.com/">TripShot</a> ·{" "}
+        <a href="https://www.openstreetmap.org/fixthemap">Fix map</a>
+      </div>
+      {error && (
+        <div className="mapError">Map unavailable · Arrivals still work</div>
+      )}
+    </>
+  );
+}
