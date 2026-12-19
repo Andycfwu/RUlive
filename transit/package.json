@@ -3,6 +3,7 @@
  "version": "0.1.0",
  "private": true,
  "scripts": {
+  "ingest": "node --experimental-strip-types ingestion/main.ts",
   "dev": "next dev -p 4188",
   "build": "next build",
   "test": "node --experimental-strip-types --test tests/*.test.mjs",

@@ -79,3 +79,17 @@ Five fresh contexts per build, same browser and conditions as above. Medians are
 The importer verifies every path survives encoding exactly. All 38,773 points and 10,950 route/date comparisons for 2026–27 matched the original snapshot. Decoding paths on demand and sharing calendar windows reduced startup bytes. Reusing campus and shared stop markers preserves their DOM nodes when filtering. The observed LX timings are effectively unchanged. Long-task blocking increased with considerable variability (188–281 ms baseline, 220–518 ms optimized). Investigate that on real devices before making responsiveness claims. No field INP, battery or full map paint measurements were taken.
 
 Use `IDLE=1 RUNS=3 npm run bench:mobile` for an additional six-second sample of Chromium ScriptDuration after LX isolation settles. Comparing the compressed build before and after switching to ETA boundary timers, median idle scripting fell from 11.2 ms to 0 ms reported during this quiet fixture. The vehicle and arrival polling intervals are unchanged. This check excludes feed refreshes and moving vehicles.
+
+## Standalone ingestion (3D.4A and 3D.4B)
+
+From this directory with Node 24, installed dependencies and the same local GTFS import as the web app, run `npm run ingest` for one live check. It prints JSON health and exits nonzero if either feed fails. No Next.js build, running website, renderer or database is required.
+
+For a supervised local session run `npm run ingest -- --watch`. Inspect `curl -i http://127.0.0.1:4190/health` and stop with Ctrl+C. SIGINT and SIGTERM cancel pending downloads and timers. Each feed runs independently every 15 seconds with a 6.5 second request timeout and a 30 second retry after failure. Health reads never poll TripShot. The loopback endpoint returns 200 when both feeds are healthy and 503 otherwise.
+
+- `starting` means no completed attempt. `ok` includes valid snapshots with zero matching rows.
+- `degraded` means the last attempt failed but a fresh prior snapshot remains. `unavailable` means there is no usable snapshot after startup. Counts exclude expired rows and passed arrivals. A null count means unavailable data.
+- `timestamp` is the accepted feed header time and `lastSuccess` is local receipt time in Unix seconds. Neither establishes GPS acquisition time. Older snapshots cannot replace newer fresh ones.
+
+The shared TypeScript contracts and TripShot adapters live in `core/`. Both consumers use the imported trip index and static network. Restart after importing a new schedule. The worker holds the latest snapshots in memory and exposes them internally via feed.read(). Only diagnostics are served over HTTP. It keeps no history.
+
+The web routes still use their existing on-demand cache. Running the worker alongside active web clients creates a second source of upstream requests until shared delivery is integrated. Keep watch mode local and temporary pending provider review. Do not deploy or schedule unattended collection as part of this setup.

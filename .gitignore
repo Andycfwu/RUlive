@@ -71,3 +71,4 @@ vendor/
 /transit/app/geometry.json
 /transit/.tls/
 !/transit/core/*.ts
+!/transit/ingestion/*.ts
