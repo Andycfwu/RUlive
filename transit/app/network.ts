@@ -1,5 +1,6 @@
 import snapshot from "./gtfs.json" with { type: "json" };
-export type Point = [number, number];
+import type { Point, Prediction } from "../core/contracts";
+export type { Point, Prediction } from "../core/contracts";
 export const campuses = [
   "Livingston",
   "Busch",
@@ -95,16 +96,6 @@ export function nearest(p: Point, ids = stops.map((_, i) => i)) {
     distance(p, stops[a].point) <= distance(p, stops[b].point) ? a : b,
   );
 }
-export type Prediction = {
-  route: string;
-  pattern: number;
-  stop: string;
-  trip: string;
-  at: number;
-  time: number;
-  id: string | null;
-  label: string | null;
-};
 export function eta(at: number, now: number) {
   const seconds = at - now;
   if (seconds <= 0) return "";

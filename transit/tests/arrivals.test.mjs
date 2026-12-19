@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import bindings from "gtfs-realtime-bindings";
 import trips from "../.gtfs/trips.json" with { type: "json" };
-import { normalize, createReader } from "../server/arrivals.mjs";
+import { normalize } from "../core/arrivals.ts";
+import { createReader } from "../server/arrivals.mjs";
 const [tripId, second] = Object.keys(trips).filter(
   (t) => trips[t].route === "LX" && trips[t].pattern === 0,
 );

@@ -1,41 +1,5 @@
-import { decode, fresh, download, sharedReader } from "./realtime.mjs";
-import trips from "../.gtfs/trips.json" with { type: "json" };
-
-const endpoint =
-  "https://rutgers.tripshot.com/v1/gtfs/realtime/vehiclePosition";
-export function normalize(bytes, now = Date.now() / 1000) {
-  const { timestamp, entity } = decode(bytes, now);
-  const buses = new Map();
-  for (const item of entity) {
-    const v = item.vehicle;
-    const id = v?.vehicle?.id;
-    const trip = v?.trip?.tripId;
-    if (
-      item.isDeleted ||
-      !id ||
-      !trip ||
-      !Object.hasOwn(trips, trip) ||
-      !v.position
-    )
-      continue;
-    const { latitude: lat, longitude: lon } = v.position;
-    const time = Number(v.timestamp);
-    if (
-      !fresh(time, now) ||
-      !(lat > 40.4 && lat < 40.6 && lon > -74.6 && lon < -74.35)
-    )
-      continue;
-    if (buses.has(id) && buses.get(id).time >= time) continue;
-    buses.set(id, {
-      id,
-      label: v.vehicle.label || null,
-      ...trips[trip],
-      point: [lon, lat],
-      time,
-    });
-  }
-  return { timestamp, buses: [...buses.values()] };
-}
-export function createReader(load = () => download(endpoint, normalize)) {
-  return sharedReader(load, "buses");
+import { load } from "../core/vehicles.ts";
+import { sharedReader } from "./realtime.mjs";
+export function createReader(fetchSnapshot = load) {
+  return sharedReader(fetchSnapshot, "buses");
 }

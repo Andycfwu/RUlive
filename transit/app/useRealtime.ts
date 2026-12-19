@@ -1,14 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Point, Prediction } from "./network";
-export type Vehicle = {
-  id: string;
-  label: string | null;
-  route: string;
-  point: Point;
-  time: number;
-  pattern: number;
-};
-type Feeds = { buses: Vehicle; arrivals: Prediction };
+import type { Feeds, ResponseData } from "../core/contracts";
+export type { Vehicle } from "../core/contracts";
 type State<T> = {
   status: "loading" | "ready" | "offline";
   rows: T[];
@@ -52,8 +44,7 @@ function useFeed<K extends keyof Feeds>(key: K) {
           },
         );
         if (!res.ok) throw Error();
-        const data: { now: number; timestamp: number } & Record<K, Feeds[K][]> =
-          await res.json();
+        const data: ResponseData<K> = await res.json();
         if (controller.signal.aborted) return;
         // Age against the server clock, including time spent in transit.
         function publish() {

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import bindings from "gtfs-realtime-bindings";
 import trips from "../.gtfs/trips.json" with { type: "json" };
-import { createReader, normalize } from "../server/vehicles.mjs";
+import { normalize } from "../core/vehicles.ts";
+import { createReader } from "../server/vehicles.mjs";
 const tripId = Object.keys(trips).find((id) => trips[id].route === "LX");
 const vehicle = {
   vehicle: { id: "uuid", label: "123" },

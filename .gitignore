@@ -70,3 +70,4 @@ vendor/
 !/transit/app/api/arrivals/route.ts
 /transit/app/geometry.json
 /transit/.tls/
+!/transit/core/*.ts
