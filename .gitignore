@@ -68,3 +68,4 @@ vendor/
 !/transit/server/*.mjs
 !/transit/app/api/vehicles/route.ts
 !/transit/app/api/arrivals/route.ts
+/transit/app/geometry.json

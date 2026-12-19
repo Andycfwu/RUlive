@@ -1,3 +1,4 @@
+import { pathFor } from "../app/geometry.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -5,7 +6,6 @@ import {
   eta,
   localRoutes,
   serviceRoutes,
-  paths,
   distance,
   nearest,
   routes,
@@ -43,7 +43,7 @@ test("Rutgers snapshot covers all local routes and stops with valid shapes", () 
     assert.ok(r.gtfsId);
     assert.deepEqual(new Set(r.patterns[0].ids), new Set(r.ids));
     for (const pattern of r.patterns) {
-      const shape = paths[pattern.path];
+      const shape = pathFor(pattern.path);
       for (const i of pattern.ids)
         assert.ok(
           shape.some((p) => distance(p, stops[i].point) < 60),

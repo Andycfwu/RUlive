@@ -1,8 +1,9 @@
 "use client";
+import { pathFor } from "./geometry";
 import { useEffect, useRef, useState } from "react";
 import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
-import { paths, distance } from "./network";
+import { distance } from "./network";
 import { updateMotion, position, type Motion } from "./motion";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
@@ -124,7 +125,7 @@ export default function MapView(props: Props) {
             },
             geometry: {
               type: "LineString",
-              coordinates: paths[r.patterns[0].path],
+              coordinates: pathFor(r.patterns[0].path),
             },
           })),
         },
@@ -149,7 +150,8 @@ export default function MapView(props: Props) {
       const desktop = innerWidth >= 800;
       const bounds = new LngLatBounds();
       for (const r of visible)
-        for (const p of paths[r.patterns[0].path]) bounds.extend([p[0], p[1]]);
+        for (const p of pathFor(r.patterns[0].path))
+          bounds.extend([p[0], p[1]]);
       for (const bus of latest.current.buses) {
         if (visible.some((r) => r.id === bus.route)) bounds.extend(bus.point);
       }
@@ -229,7 +231,7 @@ export default function MapView(props: Props) {
       const motion = updateMotion(
         previous?.motion,
         bus,
-        paths[shape.path],
+        pathFor(shape.path),
         now,
       );
       let marker = previous?.marker;

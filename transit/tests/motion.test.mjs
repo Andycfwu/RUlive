@@ -1,7 +1,8 @@
+import { pathFor } from "../app/geometry.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { position, updateMotion } from "../app/motion.ts";
-import { paths, routes, distance } from "../app/network.ts";
+import { routes, distance } from "../app/network.ts";
 const pt = (x, y) => [x / 84500, y / 111100];
 const road = [pt(0, 0), pt(20, 0), pt(100, 0), pt(100, 0), pt(100, 100)];
 const fix = (point, time) => ({
@@ -64,7 +65,7 @@ test("resolves an overlapping return segment from the next observation", () => {
 test("actual Rutgers shapes keep ordinary forward updates on their trip pattern", () => {
   for (const route of routes)
     for (const pattern of route.patterns) {
-      const line = paths[pattern.path];
+      const line = pathFor(pattern.path);
       const j = line.findIndex((p) => distance(p, line[0]) > 70);
       assert.ok(j > 0);
       const a = updateMotion(undefined, fix(line[0], 100), line, 0);

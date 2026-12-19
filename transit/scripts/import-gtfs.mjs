@@ -1,3 +1,4 @@
+import { encode, decode } from "@googlemaps/polyline-codec/dist/index.esm.js";
 import { mkdirSync } from "node:fs";
 // Explicit, offline import. Never request or publish the source archive from a browser build.
 import { readFileSync, writeFileSync, renameSync, statSync } from "node:fs";
@@ -209,6 +210,26 @@ for (const [id, c] of service) {
     active ? days.add(date) : days.delete(date);
   dates.set(id, days);
 }
+// Index by Eastern service date, represented as a UTC day number to
+// avoid DST gaps. Repeated service windows share a single pair of times.
+function calendar(spans) {
+  const days = Object.keys(spans).map(
+    (d) => Date.parse(d.replace(/^(....)(..)(..)$/, "$1-$2-$3")) / 86400000,
+  );
+  const start = Math.min(...days),
+    end = Math.max(...days);
+  assert(
+    Number.isInteger(start) && Number.isInteger(end) && end - start <= 1500,
+  );
+  const slots = Array(end - start + 1).fill(-1),
+    windows = [];
+  for (const [i, pair] of Object.values(spans).entries()) {
+    let id = windows.findIndex(([a, b]) => a === pair[0] && b === pair[1]);
+    if (id < 0) id = windows.push(pair) - 1;
+    slots[days[i] - start] = id;
+  }
+  return { start, slots, windows };
+}
 const tripIndex = new Map();
 const network = selected.map((r) => {
   const variants = new Map(),
@@ -257,7 +278,7 @@ const network = selected.map((r) => {
     gtfsId: r.route_id,
     name: r.route_long_name,
     patterns,
-    spans,
+    calendar: calendar(spans),
   };
 });
 const snapshot = {
@@ -270,8 +291,21 @@ const snapshot = {
   shapes: shapes.size,
   stops,
   network,
-  paths,
 };
+const geometry = paths.map((points) => {
+  const encoded = encode(
+    points.map(([lon, lat]) => [lat, lon]),
+    5,
+  );
+  assert.deepEqual(
+    decode(encoded, 5).map(([lat, lon]) => [lon, lat]),
+    points,
+    "Review increased TripShot coordinate precision",
+  );
+  return encoded;
+});
+writeFileSync("app/geometry.json.tmp", JSON.stringify(geometry));
+renameSync("app/geometry.json.tmp", "app/geometry.json");
 mkdirSync(".gtfs", { recursive: true });
 const indexFile = ".gtfs/trips.json";
 writeFileSync(

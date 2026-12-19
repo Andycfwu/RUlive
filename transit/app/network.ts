@@ -14,7 +14,7 @@ export const stops = snapshot.stops.map((s) => ({
 export const stopArea = (index: number) =>
   campuses[stops[index].campus] ?? "Piscataway";
 export const sourceDate = snapshot.retrieved.slice(0, 10);
-export const paths = snapshot.paths;
+
 // Local colors and short descriptions for the TripShot routes.
 const display: Record<string, [string, string]> = {
   LX: ["#d40932", "College Ave ↔ Livingston"],
@@ -33,19 +33,23 @@ const display: Record<string, [string, string]> = {
   HLX: ["#056797", "HELIX ↔ Busch"],
   Knightsbridge: ["#3658a0", "The Yard ↔ Knightsbridge"],
 };
-export const routes = snapshot.network.map(({ patterns, spans, ...info }) => {
-  const [color, title] = display[info.id];
-  const ids = [...new Set(patterns.flatMap((p) => p.ids))];
-  return {
-    ...info,
-    shuttle: ["HLX", "Knightsbridge"].includes(info.id),
-    ids,
-    color,
-    title,
-    patterns,
-    spans: spans as unknown as Record<string, number[]>,
-  };
-});
+export const routes = snapshot.network.map(
+  ({ patterns, calendar, ...info }) => {
+    const [color, title] = display[info.id];
+    const ids = [...new Set(patterns.flatMap((p) => p.ids))];
+    return {
+      ...info,
+      shuttle: ["HLX", "Knightsbridge"].includes(info.id),
+      ids,
+      color,
+      title,
+      patterns,
+      windowOn(day: number): number[] | undefined {
+        return calendar.windows[calendar.slots[day - calendar.start]];
+      },
+    };
+  },
+);
 export type Route = (typeof routes)[number];
 const eastern = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/New_York",
@@ -60,28 +64,26 @@ const eastern = new Intl.DateTimeFormat("sv-SE", {
 // Include overnight runs from the previous service date until their last stop.
 export function serviceRoutes(now: Date, includeShuttles = false) {
   const [date, clock] = eastern.format(now).split(" ");
-  const day = date.replaceAll("-", "");
-  const previous = new Date(Date.parse(date) - 86400000)
-    .toISOString()
-    .slice(0, 10)
-    .replaceAll("-", "");
+  const day = Date.parse(date) / 86400000;
   const [h, m] = clock.split(":").map(Number);
   const sec = h * 3600 + m * 60;
   const core = routes.filter((r) => includeShuttles || !r.shuttle);
-  const overnight = core.filter((r) => r.spans[previous]?.[1] >= 86400 + sec);
-  const today = core.filter((r) => r.spans[day]);
+  const overnight = core.filter(
+    (r) => (r.windowOn(day - 1)?.[1] ?? -1) >= 86400 + sec,
+  );
+  const today = core.filter((r) => r.windowOn(day));
   if (overnight.length)
     return [
       ...new Set([
         ...overnight,
-        ...today.filter((r) => r.spans[day][0] <= sec),
+        ...today.filter((r) => r.windowOn(day)![0] <= sec),
       ]),
     ];
   const current = today.filter(
-    (r) => r.spans[day][1] >= sec && r.spans[day][0] <= sec,
+    (r) => r.windowOn(day)![1] >= sec && r.windowOn(day)![0] <= sec,
   );
   if (sec < 21600 && current.length) return current;
-  return today.filter((r) => r.spans[day][1] >= 21600);
+  return today.filter((r) => r.windowOn(day)![1] >= 21600);
 }
 export const localRoutes = (campus: number, network: Route[] = routes) =>
   network.filter((r) => r.ids.some((i) => stops[i].campus === campus));
