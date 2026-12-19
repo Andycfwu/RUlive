@@ -62,7 +62,9 @@ export default function Home() {
   const [pin, setPin] = useState(false);
   const [route, setRoute] = useState<Route>();
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
-  const predictions = useArrivals();
+  const showTimes =
+    panel === "board" || panel === "bus" || (panel === "compact" && !!route);
+  const predictions = useArrivals(showTimes ? stops[stop].id : null, route?.id);
   const feed = useVehicles();
   const tracked = !vehicle
     ? undefined
@@ -113,7 +115,9 @@ export default function Home() {
       : local;
   }, [campus, network, stop, near, pin]);
   const visible = useMemo(() => (route ? [route] : local), [route, local]);
-  const board = arrivals(visible, stop, predictions.rows, predictions.now);
+  const board = showTimes
+    ? arrivals(visible, stop, predictions.rows, predictions.now)
+    : [];
   const next = board[0];
   const etaMessage =
     predictions.status === "loading"

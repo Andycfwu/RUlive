@@ -171,6 +171,16 @@ async function sample() {
     const metrics = (await cdp.send("Performance.getMetrics")).metrics;
     values.heapMiB =
       metrics.find((m) => m.name === "JSHeapUsedSize").value / 1048576;
+    if (process.env.IDLE) {
+      await page.waitForTimeout(1200);
+      const read = async () =>
+        (await cdp.send("Performance.getMetrics")).metrics.find(
+          (m) => m.name === "ScriptDuration",
+        ).value;
+      const a = await read();
+      await page.waitForTimeout(6000);
+      values.idleScriptMs = ((await read()) - a) * 1000;
+    }
     assert.deepEqual(errors, []);
     return values;
   } finally {

@@ -435,3 +435,35 @@ test("blocked location keeps routes available without a false GPS dot", async ({
   await page.getByRole("button", { name: "LX", exact: true }).tap();
   await expect(page.locator(".destination")).toContainText("Livingston Plaza");
 });
+test("a visible ETA changes at the minute boundary between polls", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/arrivals", (r) => {
+    reads++;
+    return r.fulfill({
+      json: {
+        timestamp: 1000,
+        now: 1000,
+        arrivals: [
+          {
+            route: "LX",
+            pattern: 0,
+            trip: "edge",
+            stop: "10071",
+            at: 1064,
+            time: 1000,
+            id: "0",
+            label: "test0",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "LX", exact: true }).tap();
+  await expect(page.locator(".eta")).toHaveText("1 min");
+  const initial = reads;
+  await expect(page.locator(".eta")).toHaveText("Due", { timeout: 6000 });
+  expect(reads).toBe(initial);
+});
