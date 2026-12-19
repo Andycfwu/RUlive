@@ -37,6 +37,7 @@ async function sample() {
     await context.route("**/*", (r) => {
       const u = new URL(r.request().url());
       if (u.origin === origin) {
+        if (u.pathname === "/api/events") return r.fulfill({ status: 503 });
         if (u.pathname === "/api/vehicles")
           return r.fulfill({
             json: {

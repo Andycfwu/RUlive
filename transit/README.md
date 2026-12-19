@@ -28,7 +28,7 @@ Use a local [Rutgers TripShot static GTFS archive](https://rutgers.tripshot.com/
 
 The December 18, 2026 Eastern snapshot covers 15 New Brunswick-area routes and 27 stops. The importer keeps scheduled variants and stop order, including repeated terminals. The map uses the most frequent pattern by trip count. A tracked bus detail shows its matched trip pattern. Campus groupings, colors and abbreviated titles are app metadata. The Eastern service calendar drives daily shortcuts, including overnight service. More includes off-day routes and shuttles. Shortcuts do not guarantee active buses. Review new route names, stop IDs and date-specific tests on refresh.
 
-The server reads [TripShot GTFS-RT VehiclePositions](https://rutgers.tripshot.com/v1/gtfs/realtime/vehiclePosition) on demand. Each visible page requests `/api/vehicles` about every 15 seconds. Each server process shares requests and backs off for 30 seconds on failure. Positions stay in memory. The app matches trip IDs to the imported network and tracks stable vehicle IDs. Unmatched trips, missing positions and reports 90 seconds old or older are excluded. Feed timestamps may differ from GPS acquisition times. Refresh the static archive and rebuild if the provider rotates trip IDs.
+The server reads [TripShot GTFS-RT VehiclePositions](https://rutgers.tripshot.com/v1/gtfs/realtime/vehiclePosition) on demand. During fallback a visible page requests `/api/vehicles` about every 15 seconds. Each server process shares requests and backs off for 30 seconds on failure. Positions stay in memory. The app matches trip IDs to the imported network and tracks stable vehicle IDs. Unmatched trips, missing positions and reports 90 seconds old or older are excluded. Feed timestamps may differ from GPS acquisition times. Refresh the static archive and rebuild if the provider rotates trip IDs.
 
 ## Marker motion
 
@@ -92,7 +92,7 @@ For a supervised local session run `npm run ingest -- --watch`. Inspect `curl -i
 
 The shared TypeScript contracts and TripShot adapters live in `core/`. Both consumers use the imported trip index and static network. Restart after importing a new schedule. The worker holds the latest snapshots in memory and exposes them internally via feed.read(). Only diagnostics are served over HTTP. It keeps no history.
 
-The web routes still use their existing on-demand cache. Running the worker alongside active web clients creates a second source of upstream requests until shared delivery is integrated. Keep watch mode local and temporary pending provider review. Do not deploy or schedule unattended collection as part of this setup.
+The on-demand web readers can also request upstream data during a shared service outage. Keep watch mode local and temporary pending provider review. Do not deploy or schedule unattended collection as part of this setup.
 
 ## Shared live state with Redis (3D.4C)
 
@@ -110,7 +110,7 @@ The inspector is a separate consumer. It defaults to this loopback address and o
 
 Each accepted full snapshot goes into one hash per feed at `rulive:transit:v1:<GTFS sha256>:buses` or the corresponding `:arrivals` key. A Lua script accepts only newer provider timestamps, sets expiry at the report time plus 90 seconds and publishes the timestamp on the key's `:updated` channel. Notifications are hints. Read the latest snapshot on connection or reconnection. Read-time filtering still removes stale reports and expired predictions. The GTFS archive must match across processes.
 
-The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries Redis on the next successful feed poll. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery still uses the existing on-demand readers.
+The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries Redis on the next successful feed poll. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery uses shared state when available.
 
 With the local instance running, `npm run test:redis` uses unique temporary keys and synthetic records. It checks independent clients, expiry, ordering, notifications and reconnection without querying TripShot.
 
@@ -119,11 +119,25 @@ With the local instance running, `npm run test:redis` uses unique temporary keys
 Start Redis as above. In a second terminal run `npm run api` from transit. It binds to 127.0.0.1:4191 and uses TRANSIT_REDIS_URL or the local Redis default. It never polls TripShot. In a third terminal run `TRANSIT_REDIS_URL=redis://127.0.0.1:6391 npm run ingest` to publish once. Append `-- --watch` for supervised live refreshes. Stop each process with Ctrl+C after testing.
 
 - `curl -i http://127.0.0.1:4191/v1/snapshot` returns version (GTFS archive SHA-256), now (Unix seconds), buses and arrivals. Each feed is the existing web API payload or null if unavailable. Empty arrays represent valid feeds. One available feed is enough for HTTP 200. Both unavailable gives 503.
-- `curl -N http://127.0.0.1:4191/v1/events` opens an SSE stream, including when waiting for data. Every connection starts with a named **snapshot** event containing the full state. **buses** and **arrivals** events each replace only that feed. JSON null clears the corresponding feed. EventSource retries after three seconds and receives a new snapshot without replay. Heartbeat comments arrive every 15 seconds.
+- `curl -N http://127.0.0.1:4191/v1/events` opens an SSE stream, including when waiting for data. Every connection starts with a named **snapshot** event containing the full state. **buses** and **arrivals** events each replace only that feed. JSON null clears the corresponding feed. EventSource retries after three seconds and receives a new snapshot without replay. Named heartbeat events arrive every 15 seconds.
 - `curl -i http://127.0.0.1:4191/health` reports Redis reads, subscription readiness, both feed timestamps and connected clients. HTTP 200 requires both fresh feeds and a working Redis subscription.
 
 Consumers should check the schedule version, age records using server time, clear GPS and predictions after 90 seconds from their report times, and drop passed arrivals locally. Whole-feed expiry sends null. Individual countdown changes do not generate network events.
 
-One subscriber per API process serves all viewers. Timestamp notifications trigger Redis reads and a five-second reconciliation repairs missed notifications. A slow stream with over 1 MiB queued is disconnected on the next broadcast. No event history is kept. The service is loopback only. The web UI continues on its existing endpoints pending same-origin integration.
+One subscriber per API process serves all viewers. Timestamp notifications trigger Redis reads and a five-second reconciliation repairs missed notifications. A slow stream with over 1 MiB queued is disconnected on the next broadcast. No event history is kept. The service is loopback only. The web server forwards the stream to same-origin clients.
 
 Run `npm run test:redis` against the local Redis instance to include HTTP, multi-client stream, expiry, resync and reconnect tests. They use isolated synthetic keys and ephemeral API ports.
+
+## Web streaming and polling fallback (3D.4E)
+
+The web app works on its own in polling mode. To test streaming, start the three local processes above from transit in separate terminals while the web preview is running.
+
+1. `npm run redis:local`
+2. `npm run api`
+3. `TRANSIT_REDIS_URL=redis://127.0.0.1:6391 npm run ingest -- --watch`
+
+Open the existing HTTP or HTTPS preview. A visible tab connects to its own origin at `/api/events`. Next forwards the stream from loopback port 4191. The initial snapshot covers both feeds. Subsequent events replace individual feeds. Hidden tabs close their connection and cancel polling. Returning to the tab requests a new snapshot.
+
+A missing feed switches only that feed to polling. A failed stream, incompatible schedule, unsupported EventSource, 2.5 seconds without an initial snapshot or 35 seconds of silence triggers fallback. The browser retries streaming after 15 seconds when supported. Polls use `/api/vehicles` and `/api/arrivals` every 15 seconds with a 30-second error retry. The server prefers a matching fresh API snapshot, then uses the existing on-demand TripShot readers. A recovered stream cancels pending polls when its feed is at least as recent. Existing freshness and countdown rules still apply.
+
+For a recovery check, inspect the browser network panel and stop the API. Confirm both polling requests appear, restart the API and verify the stream resumes without reloading. Stop all three local services after the supervised session. Mobile regression tests and benchmarks isolate their fixtures from live streams.

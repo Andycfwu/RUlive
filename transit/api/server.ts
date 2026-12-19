@@ -19,7 +19,10 @@ export async function createApi(url: string, version = network.sha256) {
   });
   await state.sync();
   const reconcile = setInterval(() => void state.sync(), 5000);
-  const heartbeat = setInterval(() => broadcast(": keep-alive\n\n"), 15000);
+  const heartbeat = setInterval(
+    () => broadcast(frame("heartbeat", Date.now() / 1000)),
+    15000,
+  );
   const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store, no-transform");
     function json(status: number, data: unknown) {

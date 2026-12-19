@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Feeds, ResponseData } from "../core/contracts";
+import network from "./gtfs.json";
 export type { Vehicle } from "../core/contracts";
 type State<T> = {
   status: "loading" | "ready" | "offline";
@@ -7,89 +8,190 @@ type State<T> = {
   now: number;
   sampledAt: number;
 };
-function useFeed<K extends keyof Feeds>(key: K) {
-  const initial: State<Feeds[K]> = {
-    status: "loading",
-    rows: [],
-    now: 0,
-    sampledAt: 0,
-  };
-  const [state, set] = useState(initial);
-  useEffect(() => {
-    let request: AbortController | undefined;
-    let timer: number, expiry: number;
-    function reset() {
-      request?.abort();
-      clearTimeout(timer);
-    }
-    async function refresh() {
-      reset();
-      if (document.hidden) {
-        clearTimeout(expiry);
-        set(initial);
+function empty<T>(status: "loading" | "offline" = "loading"): State<T> {
+  return { status, rows: [], now: 0, sampledAt: 0 };
+}
+
+function channel<K extends keyof Feeds>(
+  key: K,
+  set: (state: State<Feeds[K]>) => void,
+) {
+  let request: AbortController | undefined;
+  let retry: number | undefined, expiry: number | undefined;
+  let latest = 0;
+  function stopPoll() {
+    request?.abort();
+    request = undefined;
+    clearTimeout(retry);
+    retry = undefined;
+  }
+  function accept(data: ResponseData<K>, start: number) {
+    if (
+      !Number.isFinite(data?.now) ||
+      !Number.isFinite(data.timestamp) ||
+      !Array.isArray(data[key]) ||
+      data.timestamp <= data.now - 90 ||
+      data.timestamp > data.now + 15
+    )
+      throw Error("Invalid feed");
+    if (data.timestamp < latest) return false;
+    latest = data.timestamp;
+    function publish() {
+      const sampledAt = performance.now();
+      const now = data.now + (sampledAt - start) / 1000;
+      const rows = data[key].filter(
+        (b) => now - b.time < 90 && (!("at" in b) || b.at > now),
+      );
+      const left =
+        90 + Math.min(data.timestamp, ...rows.map((b) => b.time)) - now;
+      if (!(left > 0)) {
+        latest = 0;
+        set(empty("offline"));
         return;
       }
-      const controller = new AbortController();
-      request = controller;
-      const start = performance.now();
+      set({ status: "ready", rows, now, sampledAt });
+      expiry = window.setTimeout(publish, Math.ceil(left * 1000));
+    }
+    clearTimeout(expiry);
+    publish();
+    return true;
+  }
+  async function poll() {
+    retry = undefined;
+    const controller = new AbortController();
+    request = controller;
+    const start = performance.now();
+    try {
+      const res = await fetch(
+        key === "buses" ? "/api/vehicles" : "/api/arrivals",
+        {
+          cache: "no-store",
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(9000),
+          ]),
+        },
+      );
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      accept(data, start);
+      retry = window.setTimeout(poll, 15000);
+    } catch {
+      if (controller.signal.aborted) return;
+      if (!latest) set(empty("offline"));
+      retry = window.setTimeout(poll, 30000);
+    } finally {
+      if (request === controller) request = undefined;
+    }
+  }
+  function fallback() {
+    if (!request && retry === undefined) void poll();
+  }
+  function update(data: ResponseData<K> | null) {
+    if (data === null) {
+      // A missing stream feed should not erase a fresh polling result.
+      if (request || retry !== undefined) return;
+      clearTimeout(expiry);
+      latest = 0;
+      set(empty("offline"));
+      fallback();
+      return;
+    }
+    if (accept(data, performance.now())) stopPoll();
+    else fallback();
+  }
+  function reset(visible = true) {
+    stopPoll();
+    clearTimeout(expiry);
+    latest = 0;
+    if (visible) set(empty());
+  }
+  return { fallback, update, reset };
+}
+
+export function useRealtime() {
+  const [gps, setGps] = useState(empty<Feeds["buses"]>);
+  const [arrivals, setArrivals] = useState(empty<Feeds["arrivals"]>);
+  useEffect(() => {
+    const buses = channel("buses", setGps),
+      eta = channel("arrivals", setArrivals);
+    let source: EventSource | undefined;
+    let timer: number;
+    function disconnect() {
+      clearTimeout(timer);
+      source?.close();
+      source = undefined;
+    }
+    function fallback() {
+      disconnect();
+      buses.fallback();
+      eta.fallback();
+      if (typeof EventSource !== "undefined")
+        timer = window.setTimeout(connect, 15000);
+    }
+    function connect() {
+      if (document.hidden) return;
+      if (typeof EventSource === "undefined") return fallback();
+      let stream: EventSource;
       try {
-        const res = await fetch(
-          key === "buses" ? "/api/vehicles" : "/api/arrivals",
-          {
-            cache: "no-store",
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(9000),
-            ]),
-          },
-        );
-        if (!res.ok) throw Error();
-        const data: ResponseData<K> = await res.json();
-        if (controller.signal.aborted) return;
-        // Age against the server clock, including time spent in transit.
-        function publish() {
-          const sampledAt = performance.now();
-          const now = data.now + (sampledAt - start) / 1000;
-          const rows = data[key].filter(
-            (b) => now - b.time < 90 && (!("at" in b) || b.at > now),
-          );
-          const left =
-            90 + Math.min(data.timestamp, ...rows.map((b) => b.time)) - now;
-          if (!(left > 0)) {
-            set({ status: "offline", rows: [], now: 0, sampledAt: 0 });
-            return;
-          }
-          set({ status: "ready", rows, now, sampledAt });
-          expiry = window.setTimeout(publish, Math.ceil(left * 1000));
-        }
-        clearTimeout(expiry);
-        publish();
-        timer = window.setTimeout(refresh, 15000);
+        stream = new EventSource("/api/events");
       } catch {
-        if (controller.signal.aborted) return;
-        clearTimeout(expiry);
-        set({ status: "offline", rows: [], now: 0, sampledAt: 0 });
-        timer = window.setTimeout(refresh, 30000);
+        return fallback();
+      }
+      source = stream;
+      let initialized = false;
+      timer = window.setTimeout(fallback, 2500);
+      stream.onerror = () => {
+        if (source === stream) fallback();
+      };
+      for (const event of ["snapshot", "buses", "arrivals", "heartbeat"]) {
+        stream.addEventListener(event, (message) => {
+          if (source !== stream) return;
+          try {
+            const data = JSON.parse((message as MessageEvent).data);
+            if (event === "snapshot") {
+              if (data.version !== network.sha256)
+                throw Error("Schedule mismatch");
+              buses.update(data.buses);
+              eta.update(data.arrivals);
+              initialized = true;
+            } else if (!initialized) throw Error("Missing snapshot");
+            else if (event === "buses") buses.update(data);
+            else if (event === "arrivals") eta.update(data);
+            // Detect a silent socket even when both feeds are idle.
+            clearTimeout(timer);
+            timer = window.setTimeout(fallback, 35000);
+          } catch {
+            fallback();
+          }
+        });
       }
     }
-    document.addEventListener("visibilitychange", refresh);
-    refresh();
+    function visibility() {
+      disconnect();
+      buses.reset();
+      eta.reset();
+      connect();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    connect();
     return () => {
-      reset();
-      clearTimeout(expiry);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", visibility);
+      disconnect();
+      buses.reset(false);
+      eta.reset(false);
     };
-  }, [key]);
-  return state;
-}
-export function useVehicles() {
-  const { status, rows } = useFeed("buses");
-  return { status, buses: rows };
+  }, []);
+  return { feed: { status: gps.status, buses: gps.rows }, arrivals };
 }
 // The feed expires independently of the UI. A countdown only needs a render
 // when a displayed minute changes or a Due prediction leaves the board.
-export function useArrivals(stop: string | null, route?: string) {
-  const feed = useFeed("arrivals");
+export function useArrivals(
+  feed: State<Feeds["arrivals"]>,
+  stop: string | null,
+  route?: string,
+) {
   const [, advance] = useState(0);
   const now =
     feed.status === "ready"

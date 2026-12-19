@@ -1,0 +1,119 @@
+import { test, expect } from "@playwright/test";
+import network from "../app/gtfs.json" with { type: "json" };
+
+function predictions(minutes, time = 1000) {
+  return {
+    timestamp: time,
+    now: time,
+    arrivals: [
+      {
+        route: "LX",
+        pattern: 0,
+        stop: "10071",
+        trip: "t",
+        at: time + minutes * 60 + 25,
+        time,
+        id: "fixture",
+        label: "fixture",
+      },
+    ],
+  };
+}
+const gps = { timestamp: 1000, now: 1000, buses: [] };
+const snapshot = {
+  version: network.sha256,
+  buses: gps,
+  arrivals: predictions(3),
+};
+async function setup(page) {
+  const calls = [];
+  await page.route("**/api/vehicles", (r) => {
+    calls.push("gps");
+    return r.fulfill({ json: gps });
+  });
+  await page.route("**/api/arrivals", (r) => {
+    calls.push("eta");
+    return r.fulfill({ json: predictions(6, 1002) });
+  });
+  await page.addInitScript(() => {
+    window.sources = [];
+    window.EventSource = class extends EventTarget {
+      constructor(url) {
+        super();
+        this.url = url;
+        window.sources.push(this);
+      }
+      close() {
+        this.closed = true;
+      }
+    };
+  });
+  await page.clock.setFixedTime(new Date("2026-12-18T17:00:00Z"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "LX", exact: true }).tap();
+  await page.waitForFunction(() => window.sources.length > 0);
+  return calls;
+}
+function emit(page, event, data) {
+  return page.evaluate(
+    ([type, payload]) =>
+      window.sources
+        .at(-1)
+        .dispatchEvent(
+          new MessageEvent(type, { data: JSON.stringify(payload) }),
+        ),
+    [event, data],
+  );
+}
+test("one stream serves both feeds and a missing feed polls independently", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  await emit(page, "snapshot", snapshot);
+  await expect(page.locator(".eta")).toHaveText("3 min");
+  await expect(page.locator(".feed-status")).toHaveText("NO GPS");
+  await emit(page, "arrivals", predictions(4, 1001));
+  await expect(page.locator(".eta")).toHaveText("4 min");
+  expect(calls).toEqual([]);
+  await emit(page, "arrivals", null);
+  await expect(page.locator(".eta")).toHaveText("6 min");
+  expect(calls).toEqual(["eta"]);
+  await emit(page, "arrivals", predictions(1, 1001));
+  await expect(page.locator(".eta")).toHaveText("6 min");
+  await emit(page, "arrivals", predictions(2, 1003));
+  await expect(page.locator(".eta")).toHaveText("2 min");
+  expect(await page.evaluate(() => window.sources.map((s) => s.url))).toEqual([
+    "/api/events",
+  ]);
+});
+test("schedule mismatch falls back and a foreground reconnect replaces polling", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  await emit(page, "snapshot", { ...snapshot, version: "other" });
+  await expect(page.locator(".eta")).toHaveText("6 min");
+  await expect.poll(() => calls.length).toBe(2);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(await page.evaluate(() => window.sources[0].closed)).toBe(true);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await emit(page, "snapshot", snapshot);
+  await expect(page.locator(".eta")).toHaveText("3 min");
+  expect(calls.length).toBe(2);
+});
+test("a stalled connection starts fallback without waiting for the browser to time out", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  await expect(page.locator(".eta")).toHaveText("6 min", { timeout: 6500 });
+  await expect.poll(() => calls.length).toBe(2);
+  expect(await page.evaluate(() => window.sources[0].closed)).toBe(true);
+});

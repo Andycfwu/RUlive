@@ -75,3 +75,4 @@ vendor/
 
 /transit/.preview/
 !/transit/api/*.ts
+!/transit/app/api/events/route.ts

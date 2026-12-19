@@ -6,7 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useVehicles, useArrivals, type Vehicle } from "./useRealtime";
+import { useRealtime, useArrivals, type Vehicle } from "./useRealtime";
 import { useLocation } from "./useLocation";
 import dynamic from "next/dynamic";
 import {
@@ -64,8 +64,12 @@ export default function Home() {
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
   const showTimes =
     panel === "board" || panel === "bus" || (panel === "compact" && !!route);
-  const predictions = useArrivals(showTimes ? stops[stop].id : null, route?.id);
-  const feed = useVehicles();
+  const { feed, arrivals: arrivalFeed } = useRealtime();
+  const predictions = useArrivals(
+    arrivalFeed,
+    showTimes ? stops[stop].id : null,
+    route?.id,
+  );
   const tracked = !vehicle
     ? undefined
     : feed.buses.find((b) => b.id === vehicle.id && b.route === route?.id);
