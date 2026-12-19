@@ -7,6 +7,16 @@ import { distance } from "./network";
 import { updateMotion, position, type Motion } from "./motion";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
+const boundsCache = new Map<number, LngLatBounds>();
+function routeBounds(index: number) {
+  let bounds = boundsCache.get(index);
+  if (!bounds) {
+    bounds = new LngLatBounds();
+    for (const point of pathFor(index)) bounds.extend(point);
+    boundsCache.set(index, bounds);
+  }
+  return bounds;
+}
 type Props = {
   buses: Vehicle[];
   dark: boolean;
@@ -61,24 +71,7 @@ export default function MapView(props: Props) {
   }, [map, dark]);
   useEffect(() => {
     if (!map) return;
-    const markers: Marker[] = [];
-    function marker(
-      el: HTMLElement,
-      p: number[],
-      anchor: "bottom" | "center" = "center",
-    ) {
-      markers.push(
-        new Marker({ element: el, anchor }).setLngLat([p[0], p[1]]).addTo(map!),
-      );
-    }
-    function button(label: string, cls: string, action: () => void) {
-      const el = document.createElement("button");
-      el.className = cls;
-      el.title = label;
-      el.setAttribute("aria-label", label);
-      el.onclick = action;
-      return el;
-    }
+    const labels: Marker[] = [];
     for (const [name, x, y] of [
       ["Busch", -74.459, 40.528],
       ["Livingston", -74.441, 40.529],
@@ -89,28 +82,58 @@ export default function MapView(props: Props) {
       const label = document.createElement("div");
       label.className = "campusLabel";
       label.innerText = name;
-      marker(label, [x, y]);
+      labels.push(new Marker({ element: label }).setLngLat([x, y]).addTo(map));
     }
+    return () => labels.forEach((label) => label.remove());
+  }, [map]);
+
+  // Preserve shared stops (including the selected label) across route changes.
+  const stations = useRef(new Map<number, Marker>());
+  useEffect(() => {
+    const markers = stations.current;
+    return () => {
+      markers.forEach((marker) => marker.remove());
+      markers.clear();
+    };
+  }, [map]);
+  useEffect(() => {
+    if (!map) return;
     const ids = new Set(visible.flatMap((r) => r.ids));
     ids.add(stop);
+    for (const [i, marker] of stations.current) {
+      if (!ids.has(i)) {
+        marker.remove();
+        stations.current.delete(i);
+      }
+    }
     for (const i of ids) {
-      const el = button(
-        stops[i].name,
-        "station" + (i === stop ? " chosen" : ""),
-        () => latest.current.onStop(i),
-      );
+      let marker = stations.current.get(i);
+      if (!marker) {
+        const el = document.createElement("button");
+        el.className = "station";
+        el.title = stops[i].name;
+        el.setAttribute("aria-label", el.title);
+        el.onclick = () => latest.current.onStop(i);
+        marker = new Marker({ element: el })
+          .setLngLat(stops[i].point)
+          .addTo(map);
+        stations.current.set(i, marker);
+      }
+      const el = marker.getElement();
       el.style.setProperty(
         "--ink",
         visible.length === 1 ? visible[0].color : "#283549",
       );
-      if (i === stop) {
+      el.classList.toggle("chosen", i === stop);
+      if (i === stop && !el.firstChild) {
         const tag = document.createElement("span");
-        tag.innerText = stops[i].name;
+        tag.textContent = stops[i].name;
         el.append(tag);
-      }
-      marker(el, stops[i].point);
+      } else if (i !== stop && el.firstChild) el.replaceChildren();
     }
-
+  }, [map, visible, stop]);
+  useEffect(() => {
+    if (!map) return;
     function paint() {
       if (!map || map.getSource("routes")) return;
       map.addSource("routes", {
@@ -145,13 +168,23 @@ export default function MapView(props: Props) {
     }
     map.on("style.load", paint);
     if (map.getStyle()?.layers) paint();
+    return () => {
+      map.off("style.load", paint);
+      if (map.getLayer("path")) {
+        map.removeLayer("path");
+        map.removeLayer("edge");
+        map.removeSource("routes");
+      }
+    };
+  }, [map, visible, dark]);
+
+  useEffect(() => {
+    if (!map) return;
     function fit() {
       if (!map) return;
       const desktop = innerWidth >= 800;
       const bounds = new LngLatBounds();
-      for (const r of visible)
-        for (const p of pathFor(r.patterns[0].path))
-          bounds.extend([p[0], p[1]]);
+      for (const r of visible) bounds.extend(routeBounds(r.patterns[0].path));
       for (const bus of latest.current.buses) {
         if (visible.some((r) => r.id === bus.route)) bounds.extend(bus.point);
       }
@@ -195,15 +228,8 @@ export default function MapView(props: Props) {
       cancelFit();
       map.off("movestart", cancelFit);
       map.off("resize", fit);
-      map.off("style.load", paint);
-      markers.forEach((m) => m.remove());
-      if (map.getLayer("path")) {
-        map.removeLayer("path");
-        map.removeLayer("edge");
-        map.removeSource("routes");
-      }
     };
-  }, [map, visible, stop, focus, dark]);
+  }, [map, visible, stop, focus]);
   const fleet = useRef(new Map<string, { marker: Marker; motion: Motion }>());
   useEffect(() => {
     const markers = fleet.current;

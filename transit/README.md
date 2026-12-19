@@ -51,3 +51,23 @@ The benchmark uses a 390 × 844 CSS pixel viewport, 2× pixel density, 4× CPU s
 - lcpMs, cumulative layout shifts excluding recent input, and long-task time above 50 ms before the click are lab diagnostics. JS sizes are same-origin Next.js resource bodies. Heap is one Chromium JS heap sample after isolation, excluding GPU memory.
 
 Baseline on 675f617 with Chromium 159.0.8154.6 across five runs yielded median route readiness of 742 ms, marker readiness of 1,593 ms, LX isolation of 45 ms and LCP of 1,360 ms. JavaScript was 544 KiB transferred and 2,374 KiB decoded. These measurements do not predict physical phone or provider latency.
+
+### Milestone 3D.2 results
+
+Five fresh contexts per build, same browser and conditions as above. Medians are rounded. The baseline is the checked 3B build, and the final pass includes marker reuse.
+
+| Measurement | Baseline | Optimized |
+| --- | ---: | ---: |
+| First route controls | 742 ms | 608 ms |
+| Map markers present | 1,593 ms | 1,498 ms |
+| LX click to isolated state | 44.9 ms | 44.2 ms |
+| Largest contentful paint | 1,360 ms | 1,240 ms |
+| Layout shift score | 0 | 0 |
+| Pre-click long-task blocking | 201 ms | 254 ms |
+| JavaScript transferred | 544 KiB | 432 KiB |
+| JavaScript decoded | 2,374 KiB | 1,605 KiB |
+| Sampled JavaScript heap | 12.3 MiB | 10.3 MiB |
+
+The importer verifies every path survives encoding exactly. All 38,773 points and 10,950 route/date comparisons for 2026–27 matched the original snapshot. Decoding paths on demand and sharing calendar windows reduced startup bytes. Reusing campus and shared stop markers preserves their DOM nodes when filtering. The observed LX timings are effectively unchanged. Long-task blocking increased with considerable variability (188–281 ms baseline, 220–518 ms optimized). Investigate that on real devices before making responsiveness claims. No field INP, battery or full map paint measurements were taken.
+
+Use `IDLE=1 RUNS=3 npm run bench:mobile` for an additional six-second sample of Chromium ScriptDuration after LX isolation settles. Comparing the compressed build before and after switching to ETA boundary timers, median idle scripting fell from 11.2 ms to 0 ms reported during this quiet fixture. The vehicle and arrival polling intervals are unchanged. This check excludes feed refreshes and moving vehicles.

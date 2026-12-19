@@ -93,9 +93,17 @@ test("map markers filter and swipe opens and closes arrivals", async ({
   test.skip(browserName !== "chromium", "Native touch input via CDP");
   await page.goto("/");
   await expect(page.locator(".bus")).toHaveCount(3);
+  const plaza = await page.locator(".station.chosen").elementHandle();
   await page.locator(".chips button").first().tap();
   await expect(page.locator(".bus")).toHaveCount(2);
   await expect(page.locator(".bus")).toHaveText(["LX", "LX"]);
+  expect(
+    await plaza.evaluate(
+      (el) => el === document.querySelector(".station.chosen"),
+    ),
+  ).toBe(true);
+  await expect(page.locator(".station.chosen")).toHaveText("Livingston Plaza");
+  await expect(page.locator(".station")).toHaveCount(6);
   const client = await page.context().newCDPSession(page);
   for (const direction of [-1, 1]) {
     const box = await page.locator(".handle").boundingBox();
