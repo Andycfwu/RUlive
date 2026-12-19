@@ -9,7 +9,9 @@
   "check": "tsc --noEmit",
   "import:gtfs": "node scripts/import-gtfs.mjs",
   "start": "next start -p 4188",
-  "bench:mobile": "node scripts/bench-mobile.mjs"
+  "bench:mobile": "node scripts/bench-mobile.mjs",
+  "preview:https": "node scripts/preview-https.mjs",
+  "check:https": "node scripts/check-https.mjs"
  },
  "dependencies": {
   "@googlemaps/polyline-codec": "^1.0.28",

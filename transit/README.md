@@ -1,6 +1,6 @@
 # RuLive Transit · TripShot vehicle positions and arrivals
 
-Run from the bus worktree's transit folder with Node 24 and npm. Use `npm ci` for a fresh checkout. Import the local schedule before first use, then run `npm run dev -- --hostname 127.0.0.1` to preview at http://127.0.0.1:4188. The phone preview needs the Next.js server. Run `npm run build` then `npm start -- --hostname <LAN-IP>` on a trusted network. Restart after rebuilding. The old static export cannot supply live positions.
+Run from the bus worktree's transit folder with Node 24 and npm. Use `npm ci` for a fresh checkout. Import the local schedule before first use, then run `npm run dev -- --hostname 127.0.0.1` to preview at http://127.0.0.1:4188. For phone testing, use the private HTTPS preview below. Restart local servers after rebuilding. The old static export cannot supply live positions.
 
 ## Try it
 
@@ -12,7 +12,15 @@ On localhost or trusted HTTPS, the app requests browser location on open unless 
 
 The transit area follows the nearest TripShot stop and its campus tag. This approximates campus membership, especially near the Cook and Douglass boundary. Fixes over 150 metres in reported uncertainty or beyond 1 km from all stops leave the current selection unchanged. A 12–45 metre margin dampens jumps between nearby stops. The closest scheduled stop on the campus sets the first route shortcuts. Selecting a route restricts boarding suggestions to stops it serves. Search sorts by straight-line proximity. Swipe up to see up to three nearby alternatives within 1 km. Distances do not measure walking paths or establish boarding side.
 
-The private HTTP LAN link supports manual testing only. To test location on a physical phone, serve the app through a trusted HTTPS origin. No public hosting or certificate installation is part of this checkout.
+## Private iPhone preview
+
+Use a trusted Wi-Fi network where devices can reach each other. The preview has no sign-in and is reachable by other devices on that network. It binds the Mac’s private IPv4 address on port 4443. It does not open a public tunnel or modify the Mac’s trust settings.
+
+1. With Node 24, OpenSSL 3 on PATH and the schedule imported, run `npm run build` then `npm run preview:https` from transit. Set LAN_IP if Wi-Fi uses a different interface from en0. Keep the Mac awake. Run `npm run check:https` in a second terminal to validate TLS with the public certificate, host checks, geolocation policy and file isolation.
+2. Use Finder to AirDrop only `.tls/preview/RuLive-iPhone.cer` to your own iPhone. Compare the name and SHA-256 fingerprint with the terminal. Never transfer server.key. The one-use signing key is generated in memory and discarded. The server key stays on this Mac under the ignored .tls directory.
+3. Follow [Apple’s profile installation steps](https://support.apple.com/en-us/102400) and [certificate trust instructions](https://support.apple.com/en-us/102390) for this specific local root. Root trust applies across the device. Remove the profile after testing under Settings → General → VPN & Device Management.
+4. Open the printed HTTPS URL in Safari. Allow location. Test near a campus bus stop. The HTTP LAN preview only supports manual selection. If the network blocks peer traffic, use another trusted network. Never bypass a certificate warning.
+5. Stop with Control-C. The server certificate lasts 29 days. If your IP changes, restart and use the printed .local URL where supported. For expiry or a hostname change, stop the server, remove the old phone profile, move `.tls/preview` to a private backup outside the repository, and restart to issue a fresh pair. Verify and install the new certificate. Never commit local certificates or keys.
 
 ## Data boundary
 
@@ -50,7 +58,7 @@ The benchmark uses a 390 × 844 CSS pixel viewport, 2× pixel density, 4× CPU s
 - isolateMs measures from the LX click event through the frame after the ETA and single bus appear. This is a scripted interaction, not field INP.
 - lcpMs, cumulative layout shifts excluding recent input, and long-task time above 50 ms before the click are lab diagnostics. JS sizes are same-origin Next.js resource bodies. Heap is one Chromium JS heap sample after isolation, excluding GPU memory.
 
-Baseline on 675f617 with Chromium 159.0.8154.6 across five runs yielded median route readiness of 742 ms, marker readiness of 1,593 ms, LX isolation of 45 ms and LCP of 1,360 ms. JavaScript was 544 KiB transferred and 2,374 KiB decoded. These measurements do not predict physical phone or provider latency.
+Baseline on 9a73b3a with Chromium 159.0.8154.6 across five runs yielded median route readiness of 742 ms, marker readiness of 1,593 ms, LX isolation of 45 ms and LCP of 1,360 ms. JavaScript was 544 KiB transferred and 2,374 KiB decoded. These measurements do not predict physical phone or provider latency.
 
 ### Milestone 3D.2 results
 
