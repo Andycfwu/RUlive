@@ -93,3 +93,23 @@ For a supervised local session run `npm run ingest -- --watch`. Inspect `curl -i
 The shared TypeScript contracts and TripShot adapters live in `core/`. Both consumers use the imported trip index and static network. Restart after importing a new schedule. The worker holds the latest snapshots in memory and exposes them internally via feed.read(). Only diagnostics are served over HTTP. It keeps no history.
 
 The web routes still use their existing on-demand cache. Running the worker alongside active web clients creates a second source of upstream requests until shared delivery is integrated. Keep watch mode local and temporary pending provider review. Do not deploy or schedule unattended collection as part of this setup.
+
+## Shared live state with Redis (3D.4C)
+
+Use a dedicated local Redis 7 instance. From this directory, run `npm run redis:local` with redis-server on PATH or under .preview/bin. This binds 127.0.0.1:6391 and disables snapshots and append-only persistence. Stop with Ctrl+C. No Redis server binary or credentials belong in Git.
+
+In another terminal, run these commands after importing GTFS.
+
+```sh
+export TRANSIT_REDIS_URL=redis://127.0.0.1:6391
+npm run ingest
+npm run redis:inspect
+```
+
+The inspector is a separate consumer. It defaults to this loopback address and only reads Redis. It reports timestamps and fresh counts, returning a nonzero exit code on missing or unavailable feeds. For a supervised session run `npm run ingest -- --watch` with the same environment. Without TRANSIT_REDIS_URL the worker stays memory-only. No public endpoints or browser credentials are required.
+
+Each accepted full snapshot goes into one hash per feed at `rulive:transit:v1:<GTFS sha256>:buses` or the corresponding `:arrivals` key. A Lua script accepts only newer provider timestamps, sets expiry at the report time plus 90 seconds and publishes the timestamp on the key's `:updated` channel. Notifications are hints. Read the latest snapshot on connection or reconnection. Read-time filtering still removes stale reports and expired predictions. The GTFS archive must match across processes.
+
+The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries Redis on the next successful feed poll. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery still uses the existing on-demand readers.
+
+With the local instance running, `npm run test:redis` uses unique temporary keys and synthetic records. It checks independent clients, expiry, ordering, notifications and reconnection without querying TripShot.

@@ -3,9 +3,12 @@ import { once } from "node:events";
 import { load as vehicles } from "../core/vehicles.ts";
 import { load as predictions } from "../core/arrivals.ts";
 import { createFeed } from "./feed.ts";
+import { createStore } from "./redis.ts";
 
-const buses = createFeed("buses", vehicles);
-const arrivals = createFeed("arrivals", predictions);
+const url = process.env.TRANSIT_REDIS_URL;
+const store = url ? createStore(url) : null;
+const buses = createFeed("buses", vehicles, Date.now, store?.write);
+const arrivals = createFeed("arrivals", predictions, Date.now, store?.write);
 const feeds = [buses, arrivals];
 const controller = new AbortController();
 const stop = () => controller.abort();
@@ -16,7 +19,11 @@ function health() {
   const gps = buses.health(),
     eta = arrivals.health();
   return {
-    ok: gps.status === "ok" && eta.status === "ok",
+    ok: [gps, eta].every(
+      (f) =>
+        f.status === "ok" &&
+        (!store || f.redis === "published" || f.redis === "already-current"),
+    ),
     buses: gps,
     arrivals: eta,
   };
@@ -48,15 +55,19 @@ async function watch() {
   }
 }
 
-const args = process.argv.slice(2);
-if (args.length === 1 && args[0] === "--watch") {
-  await watch();
-} else if (!args.length || (args.length === 1 && args[0] === "--once")) {
-  await Promise.all(feeds.map((feed) => feed.poll(controller.signal)));
-  const report = health();
-  console.log(JSON.stringify(report));
-  if (!report.ok) process.exitCode = 1;
-} else {
-  console.error("Usage: npm run ingest -- [--once|--watch]");
-  process.exitCode = 2;
+try {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--watch") {
+    await watch();
+  } else if (!args.length || (args.length === 1 && args[0] === "--once")) {
+    await Promise.all(feeds.map((feed) => feed.poll(controller.signal)));
+    const report = health();
+    console.log(JSON.stringify(report));
+    if (!report.ok) process.exitCode = 1;
+  } else {
+    console.error("Usage: npm run ingest -- [--once|--watch]");
+    process.exitCode = 2;
+  }
+} finally {
+  store?.close();
 }

@@ -2,7 +2,9 @@ import bindings from "gtfs-realtime-bindings";
 import type { Snapshot, Feeds } from "./contracts.ts";
 export const refreshMs = 15000,
   retryMs = 30000;
-export const fresh = (t: number, now: number) => t > now - 90 && t <= now + 15;
+export const maxAgeSeconds = 90;
+export const fresh = (t: number, now: number) =>
+  t > now - maxAgeSeconds && t <= now + 15;
 export function decode(bytes: Uint8Array, now: number) {
   const { header, entity } =
     bindings.transit_realtime.FeedMessage.decode(bytes);

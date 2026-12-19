@@ -7,6 +7,7 @@ export function createFeed<K extends keyof Feeds>(
   key: K,
   load: (signal: AbortSignal) => Promise<Snapshot<K>>,
   clock = Date.now,
+  share?: (feed: K, snapshot: Snapshot<K>) => Promise<boolean>,
 ) {
   let latest: Snapshot<K> | undefined;
   let lastSuccess: number | null = null;
@@ -14,6 +15,7 @@ export function createFeed<K extends keyof Feeds>(
   let error: string | null = null;
   let next = 0;
   let busy = false;
+  let redis = share ? "pending" : "disabled";
 
   async function poll(signal: AbortSignal) {
     if (signal.aborted || busy || clock() < next) return;
@@ -35,6 +37,17 @@ export function createFeed<K extends keyof Feeds>(
       failures = 0;
       error = null;
       next = started + refreshMs;
+      // A cache outage must not discard accepted data or back off TripShot.
+      if (share) {
+        redis = "pending";
+        try {
+          redis = (await share(key, incoming))
+            ? "published"
+            : "already-current";
+        } catch {
+          redis = "unavailable";
+        }
+      }
     } catch (cause) {
       if (signal.aborted) return;
       failures++;
@@ -59,6 +72,7 @@ export function createFeed<K extends keyof Feeds>(
         : failures || latest
           ? "unavailable"
           : "starting",
+      redis,
       timestamp: latest?.timestamp ?? null,
       lastSuccess,
       failures,

@@ -12,10 +12,14 @@
   "start": "next start -p 4188",
   "bench:mobile": "node scripts/bench-mobile.mjs",
   "preview:https": "node scripts/preview-https.mjs",
-  "check:https": "node scripts/check-https.mjs"
+  "check:https": "node scripts/check-https.mjs",
+  "redis:local": "mkdir -p .preview/redis && PATH=\"$PATH:$PWD/.preview/bin\" redis-server --bind 127.0.0.1 --port 6391 --save \"\" --appendonly no --dir .preview/redis",
+  "test:redis": "node --experimental-strip-types --test tests/redis.integration.mjs",
+  "redis:inspect": "node --experimental-strip-types ingestion/inspect.ts"
  },
  "dependencies": {
   "@googlemaps/polyline-codec": "^1.0.28",
+  "@redis/client": "^6.4.0",
   "gtfs-realtime-bindings": "^2.2.0",
   "lucide-react": "^1.94.0",
   "maplibre-gl": "^5.24.2",

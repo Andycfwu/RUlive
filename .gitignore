@@ -72,3 +72,5 @@ vendor/
 /transit/.tls/
 !/transit/core/*.ts
 !/transit/ingestion/*.ts
+
+/transit/.preview/

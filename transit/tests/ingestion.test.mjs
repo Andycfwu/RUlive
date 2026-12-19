@@ -132,3 +132,27 @@ test(
     await running;
   },
 );
+
+test("a Redis failure preserves fresh local state and retries on normal GPS cadence", async () => {
+  let now = 1000;
+  const signal = new AbortController().signal;
+  const feed = createFeed(
+    "buses",
+    async () => ({ timestamp: now, buses: [] }),
+    () => now * 1000,
+    async (key, snapshot) => {
+      assert.equal(key, "buses");
+      assert.equal(snapshot.timestamp, now);
+      if (now === 1000) throw Error("cache down");
+      return true;
+    },
+  );
+  await feed.poll(signal);
+  assert.equal(feed.health().redis, "unavailable");
+  assert.equal(feed.health().failures, 0);
+  assert.equal(feed.read().timestamp, 1000);
+  now += 15;
+  await feed.poll(signal);
+  assert.equal(feed.health().redis, "published");
+  assert.equal(feed.read().timestamp, 1015);
+});
