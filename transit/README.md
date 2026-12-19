@@ -39,3 +39,15 @@ MapLibre loads external styles and tiles from [OpenFreeMap](https://openfreemap.
 ## Checks
 
 Run `npm run check`, `npm test` and `npm run build`. With the preview running, use `npx playwright install chromium webkit` if needed and `npx playwright test`. Existing browser executables can be supplied via CHROME_PATH and WEBKIT_PATH. WebGL marker checks, swipe injection and simulated GPS tests target Chromium, with mobile flow and small-screen checks in both engines. Physical phone testing remains separate.
+
+## Mobile benchmark
+
+Build with `npm run build`, serve on loopback with `npm start -- --hostname 127.0.0.1`, then run `npm run bench:mobile` in another terminal. Set CHROME_PATH for an existing Playwright Chromium installation. TEST_URL can select a different local port. RUNS defaults to five cold browser contexts. Run without competing builds or tests.
+
+The benchmark uses a 390 × 844 CSS pixel viewport, 2× pixel density, 4× CPU slowdown, 70 ms latency, 5 Mbps downstream and 2 Mbps upstream. It fixes the service date, supplies controlled bus and arrival responses, disables location and substitutes empty basemap tiles. It measures the app, including MapLibre initialization and route geometry, without load on TripShot or the tile provider.
+
+- routesMs measures the first animation frame with the weekday LX shortcut. markersMs measures the first frame with a stop marker and all four test buses in the DOM. Neither measures complete basemap paint.
+- isolateMs measures from the LX click event through the frame after the ETA and single bus appear. This is a scripted interaction, not field INP.
+- lcpMs, cumulative layout shifts excluding recent input, and long-task time above 50 ms before the click are lab diagnostics. JS sizes are same-origin Next.js resource bodies. Heap is one Chromium JS heap sample after isolation, excluding GPU memory.
+
+Baseline on 675f617 with Chromium 159.0.8154.6 across five runs yielded median route readiness of 742 ms, marker readiness of 1,593 ms, LX isolation of 45 ms and LCP of 1,360 ms. JavaScript was 544 KiB transferred and 2,374 KiB decoded. These measurements do not predict physical phone or provider latency.

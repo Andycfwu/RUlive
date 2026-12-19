@@ -8,7 +8,8 @@
   "test": "node --experimental-strip-types --test tests/*.test.mjs",
   "check": "tsc --noEmit",
   "import:gtfs": "node scripts/import-gtfs.mjs",
-  "start": "next start -p 4188"
+  "start": "next start -p 4188",
+  "bench:mobile": "node scripts/bench-mobile.mjs"
  },
  "dependencies": {
   "gtfs-realtime-bindings": "^2.2.0",
