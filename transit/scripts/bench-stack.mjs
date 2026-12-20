@@ -2,15 +2,23 @@
 // Check nginx's single-source ceiling separately from backend concurrency.
 import { get } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { applyPatch } from "./core/patch.ts";
 import { p95 } from "./scripts/load-profile.mjs";
-import network from "./app/gtfs.json" with { type: "json" };
-
-assert.ok(existsSync("/.dockerenv") && process.platform === "linux");
-assert.equal(network.sha256, "synthetic");
-const count = Number(process.argv[2] ?? 500);
+const tunnel = process.argv[2] === "--tunnel";
+const stages = process.argv[2] === "--stages";
+if (tunnel) {
+  const res = await fetch("http://127.0.0.1:4189/api/vehicles", {
+    redirect: "error",
+    signal: AbortSignal.timeout(4000),
+  });
+  assert.equal((await res.json()).version, "synthetic");
+} else {
+  assert.ok(existsSync("/.dockerenv") && process.platform === "linux");
+  assert.equal(JSON.parse(readFileSync("./app/gtfs.json")).sha256, "synthetic");
+}
+const count = tunnel || stages ? 16 : Number(process.argv[2] ?? 500);
 assert.ok([16, 100, 500, 750, 1000].includes(count));
 
 async function health() {
@@ -35,6 +43,36 @@ async function run(port, riders, batch, target = 1) {
   let gpsEvents = 0,
     patchEvents = 0;
   const requests = [];
+  const updates = [];
+  let bytes = 0,
+    minAvailableMiB = Infinity,
+    peakCpu = 0,
+    previous;
+  function sample() {
+    if (tunnel) return;
+    const memory = readFileSync("/proc/meminfo", "utf8");
+    const available = Math.floor(
+      Number(memory.match(/MemAvailable:\s+(\d+)/)[1]) / 1024,
+    );
+    minAvailableMiB = Math.min(available, minAvailableMiB);
+    if (available < 256 && !failures.length) failures.push("Host memory guard");
+    const ticks = readFileSync("/proc/stat", "utf8")
+      .split("\n")[0]
+      .trim()
+      .split(/\s+/)
+      .slice(1, 9)
+      .map(Number);
+    const total = ticks.reduce((n, v) => n + v, 0);
+    const idle = ticks[3] + ticks[4];
+    if (previous && total > previous.total)
+      peakCpu = Math.max(
+        peakCpu,
+        Math.round(
+          100 * (1 - (idle - previous.idle) / (total - previous.total)),
+        ),
+      );
+    previous = { total, idle };
+  }
   const latencies = [];
   const failures = [];
   const start = performance.now();
@@ -73,6 +111,7 @@ async function run(port, riders, batch, target = 1) {
         let pending = "";
         res.setEncoding("utf8");
         res.on("data", (chunk) => {
+          bytes += Buffer.byteLength(chunk);
           pending += chunk;
           let end;
           while ((end = pending.indexOf("\n\n")) >= 0) {
@@ -82,6 +121,10 @@ async function run(port, riders, batch, target = 1) {
             if (!event || event === "heartbeat") continue;
             try {
               const data = JSON.parse(message.match(/^data: (.*)$/m)[1]);
+              if (event !== "snapshot" && !tunnel) {
+                assert.ok(Number.isFinite(data.now));
+                updates.push(Math.round(Date.now() - 1000 * data.now));
+              }
               if (event === "snapshot") {
                 assert.ok(
                   !board &&
@@ -120,6 +163,8 @@ async function run(port, riders, batch, target = 1) {
     req.on("error", fail);
     requests.push(req);
   }
+  sample();
+  const monitor = setInterval(sample, 1000);
   try {
     for (let i = 0; i < riders && !failures.length; i++) {
       if (i && i % batch === 0) await sleep(100);
@@ -133,13 +178,13 @@ async function run(port, riders, batch, target = 1) {
       await sleep(50);
     let lastReport = performance.now();
     const rampMs = Math.ceil(performance.now() - start);
-    if (!failures.length && (port === 8080 || riders === 1000)) {
+    if (!failures.length && (port !== 4188 || riders === 1000)) {
       const extra = await fetch(
         "http://127.0.0.1:" + port + "/api/events?stop=10000",
         { signal: AbortSignal.timeout(4000) },
       );
       await extra.body?.cancel();
-      assert.equal(extra.status, port === 8080 ? 429 : 503);
+      assert.equal(extra.status, port !== 4188 ? 429 : 503);
     }
     while (
       !failures.length &&
@@ -152,7 +197,7 @@ async function run(port, riders, batch, target = 1) {
         console.log(
           JSON.stringify({
             elapsedMs: Math.round(lastReport - start),
-            clients: await health(),
+            clients: tunnel ? null : await health(),
             gpsEvents,
             patchEvents,
             errors: failures.length,
@@ -166,6 +211,10 @@ async function run(port, riders, batch, target = 1) {
         riders,
         batch,
         rampMs,
+        updateP95Ms: p95(updates),
+        bytes,
+        minAvailableMiB,
+        peakCpu: tunnel ? null : peakCpu,
         snapshots: latencies.length,
         target,
         gpsEvents,
@@ -180,17 +229,30 @@ async function run(port, riders, batch, target = 1) {
     );
     assert.equal(failures.length, 0);
     assert.equal(paired, riders);
-    assert.equal(await health(), riders);
+    if (!tunnel) assert.equal(await health(), riders);
+    assert.ok(
+      p95(latencies) < 2000 && Math.max(...latencies) < 2500,
+      "Snapshot deadline",
+    );
+    if (!tunnel) assert.ok(p95(updates) < 1000, "Update deadline");
   } finally {
+    clearInterval(monitor);
     closed = true;
     for (const req of requests) req.destroy();
-    await drained();
+    if (!tunnel) await drained();
   }
 }
-assert.equal(await health(), 0, "Use a dedicated rehearsal stack");
-await run(8080, 16, 16);
-if (count > 16) {
-  await run(4188, count, 25);
-  await run(4188, count, 50, cycles);
+if (tunnel) {
+  await run(4189, 16, 16, cycles);
+} else {
+  assert.equal(await health(), 0, "Use a dedicated rehearsal stack");
+  await run(8080, 16, 16);
+  if (stages) {
+    for (const n of [100, 250, 500, 750, 1000])
+      await run(4188, n, 10, n === 1000 ? cycles : 3);
+  } else if (count > 16) {
+    await run(4188, count, 25);
+    await run(4188, count, 50, cycles);
+  }
+  console.log("PASS all streams drained");
 }
-console.log("PASS all streams drained");
