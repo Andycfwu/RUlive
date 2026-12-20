@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { maximum } from "../scripts/bench-stats.mjs";
 import { fixture, p95, passed } from "../scripts/load-profile.mjs";
 
 test("synthetic rider load uses identifiable, current, independent feed snapshots", () => {
@@ -47,4 +48,11 @@ test("load gates reject missed frames, disconnects, timeouts and leaks", () => {
   ]) {
     assert.equal(passed({ ...pass, ...patch }), false);
   }
+});
+
+test("summary handles the maximum supported event count without spreading arguments", () => {
+  const samples = Array(750 * 121 * 2).fill(21);
+  samples[120999] = 412;
+  assert.equal(maximum(samples), 412);
+  assert.equal(maximum([]), 0);
 });

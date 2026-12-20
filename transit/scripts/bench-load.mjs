@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { get } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createStore } from "../ingestion/redis.ts";
+import { maximum } from "./bench-stats.mjs";
 import { fixture, p95, passed } from "./load-profile.mjs";
 
 import { applyPatch } from "../core/patch.ts";
@@ -307,13 +308,13 @@ async function stage(riders, cycles) {
     heldMs,
     rampMs: heldSince ? Math.round(heldSince - began) : null,
     snapshotP95Ms: p95(snapshots),
-    snapshotMaxMs: Math.max(0, ...snapshots),
+    snapshotMaxMs: maximum(snapshots),
     updates: updates.length,
     expected: riders * cycles * 2,
     gpsP95Ms: p95(buses),
     etaP95Ms: p95(arrivals),
     updateP95Ms: p95(updates),
-    updateMaxMs: Math.max(0, ...updates),
+    updateMaxMs: maximum(updates),
     errors,
     remaining,
     pairBytes: Math.round(updateBytes / (riders * cycles)),
