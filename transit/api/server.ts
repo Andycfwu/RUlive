@@ -1,22 +1,34 @@
 import { createServer, type ServerResponse } from "node:http";
 import network from "../app/gtfs.json" with { type: "json" };
 import { createState } from "./state.ts";
+import { createMonitor } from "../core/monitor.ts";
 
 const frame = (event: string, data: unknown) =>
   "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
 
 export async function createApi(url: string, version = network.sha256) {
+  const monitor = createMonitor("api");
   const streams = new Set<ServerResponse>();
   function broadcast(message: string) {
     for (const res of streams) {
       // Bound queued output. EventSource reconnects with a new full snapshot.
-      if (res.writableLength > 1024 * 1024) res.destroy();
-      else res.write(message);
+      if (res.writableLength > 1024 * 1024) {
+        monitor.stream("slow_drop");
+        res.destroy();
+      } else res.write(message);
     }
   }
-  const state = createState(url, version, (name, data) => {
-    if (streams.size) broadcast(frame(name, data));
-  });
+  const state = createState(
+    url,
+    version,
+    (name, data) => {
+      if (streams.size) {
+        monitor.stream(name);
+        broadcast(frame(name, data));
+      }
+    },
+    monitor,
+  );
   await state.sync();
   const reconcile = setInterval(() => void state.sync(), 5000);
   const heartbeat = setInterval(
@@ -39,16 +51,38 @@ export async function createApi(url: string, version = network.sha256) {
       return json(405, { error: "GET required" });
     }
     switch (req.url) {
+      case "/live":
+        return json(200, { live: true });
+      case "/metrics": {
+        const snap = state.snapshot();
+        monitor.report(
+          "buses",
+          snap.buses?.timestamp ?? null,
+          snap.buses?.buses.length ?? null,
+        );
+        monitor.report(
+          "arrivals",
+          snap.arrivals?.timestamp ?? null,
+          snap.arrivals?.arrivals.length ?? null,
+        );
+        void monitor.metrics(res, state.health().ok, streams.size);
+        return;
+      }
       case "/health": {
         const health = state.health();
         return json(health.ok ? 200 : 503, {
           ...health,
+          version,
           clients: streams.size,
         });
       }
       case "/v1/snapshot": {
+        const finish = monitor.start("snapshot", "all");
         const snapshot = state.snapshot();
-        return json(snapshot.buses || snapshot.arrivals ? 200 : 503, snapshot);
+        const ok = Boolean(snapshot.buses || snapshot.arrivals);
+        json(ok ? 200 : 503, snapshot);
+        finish(ok);
+        return;
       }
       case "/v1/events": {
         res.writeHead(200, {
@@ -56,7 +90,11 @@ export async function createApi(url: string, version = network.sha256) {
           "X-Accel-Buffering": "no",
         });
         streams.add(res);
-        res.once("close", () => streams.delete(res));
+        monitor.stream("open");
+        res.once("close", () => {
+          streams.delete(res);
+          monitor.stream("close");
+        });
         res.write("retry: 3000\n" + frame("snapshot", state.snapshot()));
         return;
       }

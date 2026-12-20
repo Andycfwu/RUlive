@@ -76,7 +76,7 @@ test("regressing and expired snapshots cannot overwrite state, fresh empty snaps
     { timestamp: 1000, buses: [{ time: 1000 }] },
     { timestamp: 999, buses: [] },
     { timestamp: 900, buses: [] },
-    { timestamp: 1075, buses: [] },
+    { timestamp: 1105, buses: [] },
   ];
   const feed = createFeed(
     "buses",
@@ -90,6 +90,10 @@ test("regressing and expired snapshots cannot overwrite state, fresh empty snaps
     assert.equal(feed.read().buses.length, 1);
   }
   now = 1075;
+  await feed.poll(signal);
+  assert.equal(queue.length, 1);
+  assert.equal(feed.health().nextPollAt, 1105);
+  now = 1105;
   await feed.poll(signal);
   assert.equal(feed.health().status, "ok");
   assert.deepEqual(feed.read().buses, []);

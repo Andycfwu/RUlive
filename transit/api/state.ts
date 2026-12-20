@@ -2,6 +2,7 @@ import { createClient } from "@redis/client";
 import type { Feeds, ResponseData } from "../core/contracts.ts";
 import { current, fresh, maxAgeSeconds } from "../core/realtime.ts";
 import { createStore } from "../ingestion/redis.ts";
+import type { Monitor } from "../core/monitor.ts";
 
 type Feed = keyof Feeds;
 const names = ["buses", "arrivals"] as const;
@@ -12,6 +13,7 @@ export function createState(
   url: string,
   version: string,
   notify: (name: Feed, data: unknown) => void,
+  monitor: Monitor,
 ) {
   const store = createStore(url, version);
   let stopped = false;
@@ -30,6 +32,7 @@ export function createState(
       if (data?.timestamp === next?.timestamp) return;
       clearTimeout(expiry);
       data = next;
+      monitor.transition("feed", name, data !== null);
       if (data) {
         const deadline = (data.timestamp + maxAgeSeconds) * 1000;
         expiry = setTimeout(
@@ -42,14 +45,17 @@ export function createState(
     async function drain() {
       while (dirty && !stopped) {
         dirty = false;
+        const finish = monitor.start("redis_read", name);
         try {
           const value = await store.read(name);
           if (stopped) return;
           readable = true;
+          finish(true);
           replace(value);
         } catch {
           // A Redis failure is not a valid empty feed.
           readable = false;
+          if (!stopped) finish(false);
           if (!stopped) replace(null);
         }
       }
@@ -77,7 +83,10 @@ export function createState(
       commandOptions: { timeout: 2000, rejectInFlight: true },
     });
     client.on("error", () => {
-      subscribed = false;
+      if (!stopped && sub === client) {
+        subscribed = false;
+        monitor.transition("subscription", "all", false);
+      }
     });
     return client;
   }
@@ -87,8 +96,9 @@ export function createState(
   async function sync() {
     if (stopped || syncing) return;
     syncing = true;
-    try {
-      if (!subscribed || !sub?.isReady) {
+    if (!subscribed || !sub?.isReady) {
+      const finish = monitor.start("subscription", "all");
+      try {
         subscribed = false;
         if (sub?.isOpen) sub.destroy();
         sub = subscriber();
@@ -99,9 +109,11 @@ export function createState(
           });
         }
         subscribed = true;
+        if (!stopped) finish(true);
+      } catch {
+        subscribed = false;
+        if (!stopped) finish(false);
       }
-    } catch {
-      subscribed = false;
     }
     // Subscribe before reading, and reconcile periodically to repair lost hints.
     if (!stopped) await Promise.all(names.map((name) => feeds[name].refresh()));

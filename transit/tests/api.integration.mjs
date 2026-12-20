@@ -133,3 +133,47 @@ test("periodic reconciliation repairs a missed publish", async (t) => {
   assert.equal(update.event, "buses");
   assert.equal(update.data.timestamp, timestamp);
 });
+
+test("probes distinguish liveness, readiness and recovery from corrupt cache state", async (t) => {
+  const { get, open, store, control } = await setup(t);
+  const metric = async () => {
+    const res = await get("/metrics");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /text\/plain/);
+    return res.text();
+  };
+  assert.equal((await get("/live")).status, 200);
+  assert.equal((await get("/health")).status, 503);
+  assert.match(await metric(), /transit_ready\{.*\} 0/);
+  const stream = await open();
+  await stream.next();
+  const stamp = now() - 2;
+  await store.write("buses", { timestamp: stamp, buses: [] });
+  await stream.next();
+  await store.write("arrivals", { timestamp: stamp, arrivals: [] });
+  await stream.next();
+  const ready = await metric();
+  assert.match(ready, /transit_sse_clients\{.*\} 1/);
+  assert.match(ready, /transit_ready\{.*\} 1/);
+  assert.match(ready, /transit_feed_rows\{.*feed="buses".*\} 0/);
+  const key = store.key("buses");
+  await control.hSet(key, "data", "private-broken-record");
+  await control.publish(key + ":updated", "ignored");
+  assert.deepEqual(await stream.next(), { event: "buses", data: null });
+  const broken = await metric();
+  assert.doesNotMatch(broken, /private-broken-record/);
+  assert.match(
+    broken,
+    /transit_operation_duration_seconds_count\{.*redis_read.*buses.*error.*\} 1/,
+  );
+  assert.doesNotMatch(broken, /transit_feed_rows\{.*feed="buses"/);
+  assert.equal((await get("/live")).status, 200);
+  assert.equal((await get("/health")).status, 503);
+  await store.write("buses", { timestamp: stamp + 1, buses: [] });
+  assert.equal((await stream.next()).event, "buses");
+  assert.equal((await get("/health")).status, 200);
+  assert.match(
+    await metric(),
+    /transit_recoveries_total\{.*redis_read.*buses.*\} 1/,
+  );
+});

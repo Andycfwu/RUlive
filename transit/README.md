@@ -84,7 +84,7 @@ Use `IDLE=1 RUNS=3 npm run bench:mobile` for an additional six-second sample of 
 
 From this directory with Node 24, installed dependencies and the same local GTFS import as the web app, run `npm run ingest` for one live check. It prints JSON health and exits nonzero if either feed fails. No Next.js build, running website, renderer or database is required.
 
-For a supervised local session run `npm run ingest -- --watch`. Inspect `curl -i http://127.0.0.1:4190/health` and stop with Ctrl+C. SIGINT and SIGTERM cancel pending downloads and timers. Each feed runs independently every 15 seconds with a 6.5 second request timeout and a 30 second retry after failure. Health reads never poll TripShot. The loopback endpoint returns 200 when both feeds are healthy and 503 otherwise.
+For a supervised local session run `npm run ingest -- --watch`. Inspect `curl -i http://127.0.0.1:4190/health` and stop with Ctrl+C. SIGINT and SIGTERM cancel pending downloads and timers. Each feed runs independently every 15 seconds with a 6.5 second request timeout and a 30, 60, then 120 second retry delay after consecutive provider failures. Health reads never poll TripShot. The loopback endpoint returns 200 when both feeds are healthy and 503 otherwise.
 
 - `starting` means no completed attempt. `ok` includes valid snapshots with zero matching rows.
 - `degraded` means the last attempt failed but a fresh prior snapshot remains. `unavailable` means there is no usable snapshot after startup. Counts exclude expired rows and passed arrivals. A null count means unavailable data.
@@ -110,7 +110,7 @@ The inspector is a separate consumer. It defaults to this loopback address and o
 
 Each accepted full snapshot goes into one hash per feed at `rulive:transit:v1:<GTFS sha256>:buses` or the corresponding `:arrivals` key. A Lua script accepts only newer provider timestamps, sets expiry at the report time plus 90 seconds and publishes the timestamp on the key's `:updated` channel. Notifications are hints. Read the latest snapshot on connection or reconnection. Read-time filtering still removes stale reports and expired predictions. The GTFS archive must match across processes.
 
-The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries Redis on the next successful feed poll. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery uses shared state when available.
+The redis field in each health report describes the last write attempt (disabled, pending, published, already-current or unavailable). Configured write failures produce HTTP 503 or a nonzero one-shot exit. The worker continues local collection and retries writing the latest fresh snapshot after five seconds. This does not coordinate upstream polling across multiple workers. Run one collector. Web delivery uses shared state when available.
 
 With the local instance running, `npm run test:redis` uses unique temporary keys and synthetic records. It checks independent clients, expiry, ordering, notifications and reconnection without querying TripShot.
 
@@ -141,3 +141,30 @@ Open the existing HTTP or HTTPS preview. A visible tab connects to its own origi
 A missing feed switches only that feed to polling. A failed stream, incompatible schedule, unsupported EventSource, 2.5 seconds without an initial snapshot or 35 seconds of silence triggers fallback. The browser retries streaming after 15 seconds when supported. Polls use `/api/vehicles` and `/api/arrivals` every 15 seconds with a 30-second error retry. The server prefers a matching fresh API snapshot, then uses the existing on-demand TripShot readers. A recovered stream cancels pending polls when its feed is at least as recent. Existing freshness and countdown rules still apply.
 
 For a recovery check, inspect the browser network panel and stop the API. Confirm both polling requests appear, restart the API and verify the stream resumes without reloading. Stop all three local services after the supervised session. Mobile regression tests and benchmarks isolate their fixtures from live streams.
+
+## Local monitoring and recovery (3D.4F)
+
+Run `npm run monitor` from transit while the worker and API are running. It checks the full streaming setup once and exits nonzero if either process is unreachable, unready, using a different GTFS archive from the local import, or the worker is memory-only. This command does not start services or contact TripShot. A stopped backend can coexist with a functioning polling-only preview.
+
+Both processes expose loopback-only diagnostics. Use port 4190 for the worker and 4191 for the API. The worker port works with curl and the monitor command. Browser Fetch may block that port.
+
+| GET endpoint | Meaning |
+| --- | --- |
+| /live | HTTP 200 if the process can respond, including during a dependency outage |
+| /health | HTTP 200 when ready or 503 with per-feed diagnostics. Worker times are Unix seconds. The API reports Redis and subscription status and viewer count. |
+| /metrics | Prometheus text, available during outages. Metrics are process-local and reset on restart. |
+
+For a spot check run `curl -sS http://127.0.0.1:4191/metrics`. Scrape both processes separately for time series. No external collector, dashboard, paging service or retention is configured.
+
+- `transit_ready` and `transit_feed_available` distinguish service readiness from individual feed availability. A valid empty snapshot has zero rows. Unavailable feeds omit age and row samples.
+- `transit_feed_age_seconds` measures provider header age. It cannot establish when a GPS unit sampled its position.
+- `transit_operation_duration_seconds` is a histogram by service, operation, feed and outcome. Its count series includes failed attempts. Snapshot latency measures local response preparation, excluding network delivery.
+- `transit_sse_clients` and `transit_sse_total` track viewers, connections, departures, slow-client drops and feed broadcasts. One broadcast can reach multiple viewers.
+- `transit_recoveries_total` counts recoveries after an observed failure. Structured stderr entries include service, component, feed and observed outage duration on recovery. Repeated failures in the same state are suppressed. Logs and metric labels omit connection strings, bus records and rider information.
+
+### Responding to failures
+
+1. If a process is unreachable, check the local command and listening port. Start the missing service once. An upstream outage alone does not require restarting either process.
+2. If TripShot fails, inspect the affected feed's error, failures and nextPollAt. Its collector backs off independently to at most 120 seconds. A valid response resets it to 15 seconds. The normal 90-second freshness limit still applies. The separate web fallback retains its existing retry policy.
+3. If Redis fails, check the local Redis process and the worker's nextWriteRetryAt. While a snapshot is fresh, the worker retries publishing it at five-second intervals without extra provider calls or extending expiry. The API reconciles subscriptions and reads every five seconds. A bad snapshot clears only that feed. A newer valid publication restores it.
+4. If schedule versions differ, use the same static import for both processes and rebuild the preview. Recheck `npm run monitor` and confirm both feeds have current timestamps.

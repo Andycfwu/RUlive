@@ -4,11 +4,20 @@ import { load as vehicles } from "../core/vehicles.ts";
 import { load as predictions } from "../core/arrivals.ts";
 import { createFeed } from "./feed.ts";
 import { createStore } from "./redis.ts";
+import network from "../app/gtfs.json" with { type: "json" };
+import { createMonitor } from "../core/monitor.ts";
 
+const monitor = createMonitor("worker");
 const url = process.env.TRANSIT_REDIS_URL;
 const store = url ? createStore(url) : null;
-const buses = createFeed("buses", vehicles, Date.now, store?.write);
-const arrivals = createFeed("arrivals", predictions, Date.now, store?.write);
+const buses = createFeed("buses", vehicles, Date.now, store?.write, monitor);
+const arrivals = createFeed(
+  "arrivals",
+  predictions,
+  Date.now,
+  store?.write,
+  monitor,
+);
 const feeds = [buses, arrivals];
 const controller = new AbortController();
 const stop = () => controller.abort();
@@ -19,6 +28,7 @@ function health() {
   const gps = buses.health(),
     eta = arrivals.health();
   return {
+    version: network.sha256,
     ok: [gps, eta].every(
       (f) =>
         f.status === "ok" &&
@@ -32,6 +42,29 @@ function health() {
 async function watch() {
   // Local diagnostics only. Reading health never triggers upstream requests.
   const server = createServer((req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (
+      req.headers.host !== "127.0.0.1:4190" &&
+      req.headers.host !== "localhost:4190"
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method === "GET" && req.url === "/live") {
+      res
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end('{"live":true}');
+      return;
+    }
+    if (req.method === "GET" && req.url === "/metrics") {
+      const report = health();
+      for (const key of ["buses", "arrivals"] as const) {
+        const feed = report[key];
+        monitor.report(key, feed.timestamp, feed.count);
+      }
+      void monitor.metrics(res, report.ok);
+      return;
+    }
     if (req.method !== "GET" || req.url !== "/health") {
       res.writeHead(404).end();
       return;
