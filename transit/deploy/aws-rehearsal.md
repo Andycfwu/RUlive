@@ -1,13 +1,26 @@
-# First private AWS rehearsal
+# Private Ohio deployment
 
-This is an operator checklist for a future, explicitly approved synthetic trial. Preparing the bundle requires no AWS login. Stop before provisioning until the owner confirms the account, Region, spending limit and test window. Never paste credentials, session tokens or an SSH private key into chat or this repository.
+The synthetic demo uses one Ubuntu 24.04 Lightsail instance in us-east-2. Check the current deployment before creating anything. The five services share one host. Only SSH is permitted from the operator's current public IPv4 address. Keep both web and diagnostics ports closed to the internet.
 
-## Before spending
+## Reconnect from the original Mac
 
-1. Secure the account with [root MFA](https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html). Use a separate, least-privileged operator identity for routine work. The transit application itself needs no AWS credentials or permissions.
+From transit, run the following commands with Node 24. The helper opens a background SSH tunnel and checks the synthetic feed. Open http://127.0.0.1:4189 on this Mac. Expect DEMO and simulated stops. The URL is local to the operator's computer.
+
+```sh
+node scripts/ohio-tunnel.mjs open
+node scripts/ohio-tunnel.mjs status
+node scripts/check-stack.mjs
+node scripts/check-demo-mobile.mjs
+```
+
+Use `node scripts/ohio-tunnel.mjs close` to disconnect. Closing the tunnel leaves the instance running. Billing continues until deletion. The helper uses the ignored .preview/ohio directory containing config, private key, pinned known_hosts and a control socket. Protect this directory during cleanup. Never commit or upload it. If the operator network changes, update the Lightsail SSH rule to the new single IPv4 /32 through an authorized operator. If the instance address changes, check its identity and the pinned key before updating the local config. Never disable host key checks.
+
+## Before a new launch
+
+1. Secure the project owner sign-in with MFA. Use a separate, least-privileged operator identity for routine work. The transit application itself needs no AWS credentials or permissions.
 2. Check the actual credit balance, plan, expiration, service eligibility and any other usage in Billing. The [AWS Free Tier FAQ](https://aws.amazon.com/free/free-tier-faqs/) advertises $100 for eligible new accounts. Do not count promotional credits until the console confirms them. Stop if the service requires an unexpected paid upgrade.
-3. Create a monthly cost budget tracking gross spend excluding credits. Suggested alerts are $5, $15 and $20 plus a forecast warning. Verify the email destination. [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) can lag. Set a separate teardown reminder before creating anything.
-4. Price one Linux Lightsail bundle in us-east-1. The [published pricing](https://aws.amazon.com/lightsail/pricing/) lists $24/month for 4 GB RAM, 2 vCPUs, 80 GB disk and 4 TB transfer on the public IPv4 plan. Verify the current Region, hourly cost, included traffic, taxes and [credit coverage](https://aws.amazon.com/free/compute/lightsail/) first. Target one brief supervised session. Do not assume the entire $100 is available, leave it running between tests, or provision a second machine, database, NAT gateway, domain, snapshots or load balancer for this test.
+3. Check existing budgets first. Maintain a monthly cost budget tracking gross spend excluding credits. Suggested alerts are $5, $15 and $20 plus a forecast warning. Verify the email destination. [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) can lag. Set a separate teardown reminder before creating anything.
+4. Price one Linux Lightsail bundle in us-east-2. The [published pricing](https://aws.amazon.com/lightsail/pricing/) lists $12/month for 2 GB RAM, 2 vCPUs, 60 GB disk and 3 TB transfer on the public IPv4 plan. Verify the current Region, hourly cost, included traffic, taxes and [credit coverage](https://aws.amazon.com/free/compute/lightsail/) first. Target one brief supervised session. Do not assume the entire $100 is available, leave it running between tests, or provision a second machine, database, NAT gateway, domain, snapshots or load balancer for this test.
 
 ## Prepare locally
 
@@ -43,8 +56,14 @@ In another terminal, from the matching local transit checkout on Node 24, run `n
 
 For a failed release use `docker compose down` from its transit directory before starting the previously verified bundle in a separate directory. Never run two collectors. Redis is ephemeral and service state repopulates automatically.
 
-At the end, run `docker compose down`, verify `docker compose ps -a` is empty, close the SSH tunnel, then follow [AWS deletion instructions](https://docs.aws.amazon.com/lightsail/latest/userguide/delete-an-amazon-lightsail-instance.html) for the disposable instance. Check for attached resources and audit Billing again after it updates. Stopping containers or powering off the instance alone is insufficient.
+When the owner approves decommissioning, run `docker compose down`, verify `docker compose ps -a` is empty, close the SSH tunnel, then follow [AWS deletion instructions](https://docs.aws.amazon.com/lightsail/latest/userguide/delete-an-amazon-lightsail-instance.html) for the disposable instance. Check for attached resources and audit Billing again after it updates. Stopping containers or powering off the instance alone is insufficient.
 
 ## Later public pilot
 
 Resolve Rutgers and TripShot permissions for ongoing access and display, map tile usage, rate limits and attribution. Review data handling, location privacy, accessible error messages, TLS, NAT-aware limits, externally delivered alerts and rollback ownership. Recheck live ETA accuracy, stale behavior and actual iPhone Safari location access on cellular and campus Wi-Fi. Before advertising capacity, run a distributed test through the intended TLS and proxy path, using synthetic feeds and a separate budget.
+
+## 3D.5C verification · December 20, 2026
+
+The first Ohio deployment used the 48-file synthetic release from 6dbaf896e8e7 on the $12/month Linux bundle. The build ran on the target with 2 GiB of swap. SHA-256 matched before extraction. All five health probes and the readiness monitor passed. The monitor saw 30 simulated vehicles and 1,500 prediction records. Only the operator's SSH rule was present, and both ends of the 4189 tunnel listened on loopback.
+
+Chromium and WebKit mobile simulations showed the route controls after 380 ms and 418 ms respectively in one run over SSH. These numbers exclude full map readiness. Both verified LX, the arrival board, DEMO labeling, dark mode and the SSE response. The stack check passed before and after closing and reopening the tunnel. No cloud load test or live provider access was part of this release.
