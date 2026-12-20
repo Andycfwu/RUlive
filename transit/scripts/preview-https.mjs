@@ -185,7 +185,7 @@ const server = createServer(
       res.writeHead(403).end();
       return;
     }
-    res.setHeader("Permissions-Policy", "geolocation=(self)");
+    res.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
     res.setHeader("X-Frame-Options", "DENY");
     handle(req, res);
   },

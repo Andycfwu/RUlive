@@ -121,6 +121,7 @@ export function useRealtime(stop: string) {
       eta = channel("arrivals", stop, setArrivals);
     let source: EventSource | undefined;
     let timer: number;
+    let attempts = 0;
     function disconnect() {
       clearTimeout(timer);
       source?.close();
@@ -131,7 +132,11 @@ export function useRealtime(stop: string) {
       buses.fallback();
       eta.fallback();
       if (typeof EventSource !== "undefined")
-        timer = window.setTimeout(connect, 15000);
+        timer = window.setTimeout(
+          connect,
+          Math.min(60000, 15000 * 2 ** Math.min(attempts++, 2)) *
+            (0.8 + 0.4 * Math.random()),
+        );
     }
     function connect() {
       if (document.hidden) return;
@@ -169,6 +174,7 @@ export function useRealtime(stop: string) {
               board = data.arrivals;
               eta.update(board);
               initialized = true;
+              attempts = 0;
             } else if (!initialized) throw Error("Missing snapshot");
             else if (event === "buses") buses.update(data);
             else if (event === "arrivals" || event === "patch") {

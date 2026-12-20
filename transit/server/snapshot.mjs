@@ -30,5 +30,7 @@ export async function readFeed(key, legacy) {
       /* Stale shared state. Use the on-demand reader. */
     }
   }
+  if (process.env.TRANSIT_SHARED_ONLY === "1" || network.sha256 === "synthetic")
+    throw Error("Shared service unavailable");
   return legacy();
 }

@@ -18,7 +18,8 @@
   "redis:inspect": "node --experimental-strip-types ingestion/inspect.ts",
   "api": "node --experimental-strip-types api/main.ts",
   "monitor": "node scripts/monitor.mjs",
-  "bench:load": "node --experimental-strip-types scripts/bench-load.mjs"
+  "bench:load": "node --experimental-strip-types scripts/bench-load.mjs",
+  "schedule:stage": "node scripts/stage-gtfs.mjs"
  },
  "dependencies": {
   "@googlemaps/polyline-codec": "^1.0.28",
@@ -43,5 +44,10 @@
   "tailwindcss": "^4.3.5",
   "typescript": "^5.9.3"
  },
- "type": "module"
+ "type": "module",
+ "overrides": {
+  "protobufjs-cli": {
+   "glob": "^14.0.6"
+  }
+ }
 }

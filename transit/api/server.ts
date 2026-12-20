@@ -9,7 +9,13 @@ type Board = ResponseData<"arrivals"> | null;
 const frame = (event: string, data: unknown) =>
   "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
 
-export async function createApi(url: string, version = network.sha256) {
+export async function createApi(
+  url: string,
+  version = network.sha256,
+  limit = Number(process.env.TRANSIT_STREAM_LIMIT ?? 1000),
+) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10000)
+    throw Error("Invalid TRANSIT_STREAM_LIMIT");
   const monitor = createMonitor("api");
   const streams = new Map<
     ServerResponse,
@@ -124,6 +130,10 @@ export async function createApi(url: string, version = network.sha256) {
         return;
       }
       case "/v1/events": {
+        if (streams.size >= limit) {
+          res.setHeader("Retry-After", "15");
+          return json(503, { error: "Stream capacity reached" });
+        }
         res.writeHead(200, {
           "Content-Type": "text/event-stream; charset=utf-8",
           "X-Accel-Buffering": "no",

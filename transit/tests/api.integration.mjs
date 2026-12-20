@@ -8,7 +8,7 @@ import { createApi } from "../api/server.ts";
 
 const url = "redis://127.0.0.1:6391";
 const now = () => Math.floor(Date.now() / 1000);
-async function setup(t, seed) {
+async function setup(t, seed, limit) {
   const version = "test-" + randomUUID();
   const store = createStore(url, version);
   const control = createClient({ url, socket: { reconnectStrategy: false } });
@@ -22,7 +22,7 @@ async function setup(t, seed) {
     }
   });
   if (seed) await seed(store);
-  const api = await createApi(url, version);
+  const api = await createApi(url, version, limit);
   t.after(() => api.close());
   api.server.listen(0, "127.0.0.1");
   await once(api.server, "listening");
@@ -212,4 +212,18 @@ test("stop subscriptions isolate snapshots and replace a cleared board", async (
   assert.equal(update.event, "patch");
   assert.deepEqual(update.data.rows, [[0, call.at, ts + 1]]);
   assert.deepEqual((await b.next()).data.rows, []);
+});
+
+test("stream admission limit rejects excess clients without breaking polling", async (t) => {
+  const { open, get } = await setup(
+    t,
+    async (s) => s.write("buses", { timestamp: now(), buses: [] }),
+    1,
+  );
+  const stream = await open();
+  await stream.next();
+  const res = await get("/v1/events");
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("retry-after"), "15");
+  assert.equal((await get("/v1/snapshot")).status, 200);
 });

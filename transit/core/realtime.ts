@@ -1,3 +1,4 @@
+import { limitedBytes } from "./limited.ts";
 import bindings from "gtfs-realtime-bindings";
 import type { Snapshot, Feeds } from "./contracts.ts";
 export const refreshMs = 15000,
@@ -25,8 +26,11 @@ export async function download<T>(
       : AbortSignal.timeout(6500),
     redirect: "error",
   });
-  if (!res.ok) throw new Error("TripShot HTTP " + res.status);
-  return normalize(new Uint8Array(await res.arrayBuffer()));
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error("TripShot HTTP " + res.status);
+  }
+  return normalize(await limitedBytes(res, 8 * 1024 * 1024));
 }
 
 // Recheck age on every read, even while the upstream service is offline.

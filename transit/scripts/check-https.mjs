@@ -38,7 +38,7 @@ function request(name, path, expected = 200, headers = {}) {
           if (expected === 200)
             assert.equal(
               res.headers["permissions-policy"],
-              "geolocation=(self)",
+              "geolocation=(self), camera=(), microphone=()",
             );
           const leaf = new X509Certificate(res.socket.getPeerCertificate().raw);
           assert(leaf.checkHost(host));

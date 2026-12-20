@@ -1,3 +1,4 @@
+import { validStop } from "../../../server/stop.mjs";
 // Fixed loopback target. Never expose Redis or forward browser credentials.
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
@@ -6,10 +7,11 @@ export async function GET(request: Request) {
   try {
     // Only the isolated benchmark server opts into the synthetic API.
     const port = process.env.TRANSIT_LOAD_TEST === "1" ? 4196 : 4191;
-    const stop = new URL(request.url).searchParams.get("stop");
-    if (stop !== null && !/^[a-zA-Z0-9-]{1,64}$/.test(stop))
+    const query = new URL(request.url).searchParams;
+    const stop = query.get("stop");
+    if (!validStop(stop) || query.size > Number(stop !== null))
       return new Response(null, { status: 400 });
-    const suffix = stop ? "?stop=" + stop : "";
+    const suffix = stop ? "?stop=" + encodeURIComponent(stop) : "";
     const upstream = await fetch(
       `http://127.0.0.1:${port}/v1/events${suffix}`,
       {
