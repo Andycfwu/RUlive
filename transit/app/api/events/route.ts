@@ -6,11 +6,18 @@ export async function GET(request: Request) {
   try {
     // Only the isolated benchmark server opts into the synthetic API.
     const port = process.env.TRANSIT_LOAD_TEST === "1" ? 4196 : 4191;
-    const upstream = await fetch(`http://127.0.0.1:${port}/v1/events`, {
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.any([request.signal, controller.signal]),
-    });
+    const stop = new URL(request.url).searchParams.get("stop");
+    if (stop !== null && !/^[a-zA-Z0-9-]{1,64}$/.test(stop))
+      return new Response(null, { status: 400 });
+    const suffix = stop ? "?stop=" + stop : "";
+    const upstream = await fetch(
+      `http://127.0.0.1:${port}/v1/events${suffix}`,
+      {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([request.signal, controller.signal]),
+      },
+    );
     if (
       upstream.ok &&
       upstream.body &&

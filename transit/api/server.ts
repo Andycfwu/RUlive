@@ -3,20 +3,49 @@ import network from "../app/gtfs.json" with { type: "json" };
 import { createState } from "./state.ts";
 import { createMonitor } from "../core/monitor.ts";
 
+import { atStop, patch } from "../core/patch.ts";
+import type { ResponseData } from "../core/contracts.ts";
+type Board = ResponseData<"arrivals"> | null;
 const frame = (event: string, data: unknown) =>
   "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
 
 export async function createApi(url: string, version = network.sha256) {
   const monitor = createMonitor("api");
-  const streams = new Set<ServerResponse>();
-  function broadcast(message: string) {
-    for (const res of streams) {
-      // Bound queued output. EventSource reconnects with a new full snapshot.
-      if (res.writableLength > 1024 * 1024) {
-        monitor.stream("slow_drop");
-        res.destroy();
-      } else res.write(message);
+  const streams = new Map<
+    ServerResponse,
+    { stop: string | null; board: Board }
+  >();
+  const stops = new Set(network.stops.map((s) => s.id));
+  function send(res: ServerResponse, message: string) {
+    if (res.writableLength > 1024 * 1024) {
+      monitor.stream("slow_drop");
+      res.destroy();
+    } else res.write(message);
+  }
+  function boards(data: Board) {
+    // Filter once per distinct stop. Reuse encoded deltas for viewers with
+    // the same previous board object. New subscribers get their own baseline.
+    const scoped = new Map<string | null, Board>();
+    const encoded = new Map<NonNullable<Board>, string>();
+    for (const [res, state] of streams) {
+      if (!scoped.has(state.stop))
+        scoped.set(state.stop, atStop(data, state.stop));
+      const next = scoped.get(state.stop)!;
+      const prev = state.board;
+      if (state.stop && prev && next && next.timestamp > prev.timestamp) {
+        let message = encoded.get(prev);
+        if (!message) {
+          message = frame("patch", patch(prev, next));
+          encoded.set(prev, message);
+        }
+        send(res, message);
+      } else send(res, frame("arrivals", next));
+      state.board = next;
     }
+  }
+
+  function broadcast(message: string) {
+    for (const res of streams.keys()) send(res, message);
   }
   const state = createState(
     url,
@@ -24,7 +53,8 @@ export async function createApi(url: string, version = network.sha256) {
     (name, data) => {
       if (streams.size) {
         monitor.stream(name);
-        broadcast(frame(name, data));
+        if (name === "arrivals") boards(data as Board);
+        else broadcast(frame(name, data));
       }
     },
     monitor,
@@ -50,7 +80,16 @@ export async function createApi(url: string, version = network.sha256) {
       res.setHeader("Allow", "GET");
       return json(405, { error: "GET required" });
     }
-    switch (req.url) {
+    const [path, query] = (req.url ?? "").split("?");
+    const stop = new URLSearchParams(query).get("stop");
+    if (
+      stop !== null &&
+      !(version === "synthetic"
+        ? /^100(?:[01]\d|2[0-6])$/.test(stop)
+        : stops.has(stop))
+    )
+      return json(400, { error: "Unknown stop" });
+    switch (path) {
       case "/live":
         return json(200, { live: true });
       case "/metrics": {
@@ -89,13 +128,15 @@ export async function createApi(url: string, version = network.sha256) {
           "Content-Type": "text/event-stream; charset=utf-8",
           "X-Accel-Buffering": "no",
         });
-        streams.add(res);
+        const snapshot = state.snapshot();
+        snapshot.arrivals = atStop(snapshot.arrivals, stop);
+        streams.set(res, { stop, board: snapshot.arrivals });
         monitor.stream("open");
         res.once("close", () => {
           streams.delete(res);
           monitor.stream("close");
         });
-        res.write("retry: 3000\n" + frame("snapshot", state.snapshot()));
+        res.write("retry: 3000\n" + frame("snapshot", snapshot));
         return;
       }
       default:

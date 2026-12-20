@@ -83,7 +83,7 @@ test("one stream serves both feeds and a missing feed polls independently", asyn
   await emit(page, "arrivals", predictions(2, 1003));
   await expect(page.locator(".eta")).toHaveText("2 min");
   expect(await page.evaluate(() => window.sources.map((s) => s.url))).toEqual([
-    "/api/events",
+    "/api/events?stop=10071",
   ]);
 });
 test("schedule mismatch falls back and a foreground reconnect replaces polling", async ({
@@ -114,6 +114,27 @@ test("a stalled connection starts fallback without waiting for the browser to ti
 }) => {
   const calls = await setup(page);
   await expect(page.locator(".eta")).toHaveText("6 min", { timeout: 6500 });
+  await expect.poll(() => calls.length).toBe(2);
+  expect(await page.evaluate(() => window.sources[0].closed)).toBe(true);
+});
+test("arrival patches refresh the board and a missing base triggers recovery", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  await emit(page, "snapshot", snapshot);
+  await emit(page, "patch", {
+    base: 1000,
+    now: 1010,
+    timestamp: 1010,
+    rows: [[0, 1155, 1010]],
+  });
+  await expect(page.locator(".eta")).toHaveText("2 min");
+  await emit(page, "patch", {
+    base: 1015,
+    now: 1016,
+    timestamp: 1016,
+    rows: [],
+  });
   await expect.poll(() => calls.length).toBe(2);
   expect(await page.evaluate(() => window.sources[0].closed)).toBe(true);
 });

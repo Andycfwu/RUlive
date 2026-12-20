@@ -17,7 +17,7 @@ if (process.argv[2] === "api") {
   await app.prepare();
   const handle = app.getRequestHandler();
   const server = createServer((req, res) => {
-    if (req.method === "GET" && req.url === "/api/events")
+    if (req.method === "GET" && req.url?.startsWith("/api/events?stop="))
       return handle(req, res);
     res.writeHead(404).end();
   });

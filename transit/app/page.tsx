@@ -64,7 +64,7 @@ export default function Home() {
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
   const showTimes =
     panel === "board" || panel === "bus" || (panel === "compact" && !!route);
-  const { feed, arrivals: arrivalFeed } = useRealtime();
+  const { feed, arrivals: arrivalFeed } = useRealtime(stops[stop].id);
   const predictions = useArrivals(
     arrivalFeed,
     showTimes ? stops[stop].id : null,

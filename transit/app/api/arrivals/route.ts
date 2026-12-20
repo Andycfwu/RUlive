@@ -3,9 +3,21 @@ import { createReader } from "../../../server/arrivals.mjs";
 export const dynamic = "force-dynamic";
 const read = createReader();
 const headers = { "Cache-Control": "no-store" };
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    return Response.json(await readFeed("arrivals", read), { headers });
+    const stop = request.headers.get("x-transit-stop");
+    const data = await readFeed("arrivals", read);
+    return Response.json(
+      stop
+        ? {
+            ...data,
+            arrivals: data.arrivals.filter(
+              (r: { stop: string }) => r.stop === stop,
+            ),
+          }
+        : data,
+      { headers },
+    );
   } catch (error) {
     console.warn(
       "TripShot arrivals unavailable",

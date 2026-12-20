@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Feeds, ResponseData } from "../core/contracts";
+import { applyPatch } from "../core/patch";
 import network from "./gtfs.json";
 export type { Vehicle } from "../core/contracts";
 type State<T> = {
@@ -14,6 +15,7 @@ function empty<T>(status: "loading" | "offline" = "loading"): State<T> {
 
 function channel<K extends keyof Feeds>(
   key: K,
+  stop: string,
   set: (state: State<Feeds[K]>) => void,
 ) {
   let request: AbortController | undefined;
@@ -66,6 +68,7 @@ function channel<K extends keyof Feeds>(
         key === "buses" ? "/api/vehicles" : "/api/arrivals",
         {
           cache: "no-store",
+          headers: key === "arrivals" ? { "x-transit-stop": stop } : undefined,
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(9000),
@@ -110,12 +113,12 @@ function channel<K extends keyof Feeds>(
   return { fallback, update, reset };
 }
 
-export function useRealtime() {
+export function useRealtime(stop: string) {
   const [gps, setGps] = useState(empty<Feeds["buses"]>);
   const [arrivals, setArrivals] = useState(empty<Feeds["arrivals"]>);
   useEffect(() => {
-    const buses = channel("buses", setGps),
-      eta = channel("arrivals", setArrivals);
+    const buses = channel("buses", stop, setGps),
+      eta = channel("arrivals", stop, setArrivals);
     let source: EventSource | undefined;
     let timer: number;
     function disconnect() {
@@ -135,17 +138,26 @@ export function useRealtime() {
       if (typeof EventSource === "undefined") return fallback();
       let stream: EventSource;
       try {
-        stream = new EventSource("/api/events");
+        stream = new EventSource(
+          "/api/events?stop=" + encodeURIComponent(stop),
+        );
       } catch {
         return fallback();
       }
       source = stream;
       let initialized = false;
+      let board: ResponseData<"arrivals"> | null = null;
       timer = window.setTimeout(fallback, 2500);
       stream.onerror = () => {
         if (source === stream) fallback();
       };
-      for (const event of ["snapshot", "buses", "arrivals", "heartbeat"]) {
+      for (const event of [
+        "snapshot",
+        "buses",
+        "arrivals",
+        "patch",
+        "heartbeat",
+      ]) {
         stream.addEventListener(event, (message) => {
           if (source !== stream) return;
           try {
@@ -154,11 +166,15 @@ export function useRealtime() {
               if (data.version !== network.sha256)
                 throw Error("Schedule mismatch");
               buses.update(data.buses);
-              eta.update(data.arrivals);
+              board = data.arrivals;
+              eta.update(board);
               initialized = true;
             } else if (!initialized) throw Error("Missing snapshot");
             else if (event === "buses") buses.update(data);
-            else if (event === "arrivals") eta.update(data);
+            else if (event === "arrivals" || event === "patch") {
+              board = event === "patch" ? applyPatch(board, data) : data;
+              eta.update(board);
+            }
             // Detect a silent socket even when both feeds are idle.
             clearTimeout(timer);
             timer = window.setTimeout(fallback, 35000);
@@ -182,7 +198,7 @@ export function useRealtime() {
       buses.reset(false);
       eta.reset(false);
     };
-  }, []);
+  }, [stop]);
   return { feed: { status: gps.status, buses: gps.rows }, arrivals };
 }
 // The feed expires independently of the UI. A countdown only needs a render

@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createStore } from "../ingestion/redis.ts";
 import { fixture, p95, passed } from "./load-profile.mjs";
 
+import { applyPatch } from "../core/patch.ts";
 const levels = (process.env.RIDERS || "50,150,300,500").split(",").map(Number);
 const rounds = Number(process.env.ROUNDS || 3);
 const interval = Number(process.env.INTERVAL_MS || 3000);
@@ -17,7 +18,7 @@ if (
   !levels.every((n) => Number.isInteger(n) && n > 0 && n <= 750) ||
   !Number.isInteger(rounds) ||
   rounds < 1 ||
-  rounds > 20 ||
+  rounds > 121 ||
   !Number.isInteger(interval) ||
   interval < 2000 ||
   interval > 15000
@@ -127,6 +128,7 @@ async function stage(riders, cycles) {
     updates = [],
     requests = [];
   const times = new Map();
+  let updateBytes = 0;
   let bytes = 0,
     errors = 0,
     closing = false;
@@ -147,6 +149,8 @@ async function stage(riders, cycles) {
   if (initial.clients || initial.buses !== stamp || initial.arrivals !== stamp)
     throw Error("Dirty starting state");
   function open() {
+    const stop = String(10000 + (requests.length % 27));
+    let board;
     const started = performance.now();
     let snapshot = false,
       failed = false;
@@ -161,7 +165,7 @@ async function stage(riders, cycles) {
       {
         hostname: "127.0.0.1",
         port: webPort,
-        path: "/api/events",
+        path: "/api/events?stop=" + stop,
         agent: false,
         headers: { Accept: "text/event-stream" },
       },
@@ -192,19 +196,38 @@ async function stage(riders, cycles) {
             const token = type + ":" + sequence;
             if (
               seen.has(token) ||
-              !["snapshot", "buses", "arrivals"].includes(type)
+              !["snapshot", "buses", "patch"].includes(type)
             ) {
               fail();
               continue;
             }
             seen.add(token);
-            if (type !== "arrivals" && !frame.includes('"label":"2029"'))
-              fail();
-            if (
-              type !== "buses" &&
-              !frame.includes('"synthetic-trip-000000000000000000001499"')
-            )
-              fail();
+            if (type !== "snapshot")
+              updateBytes += Buffer.byteLength(frame) + 2;
+            if (type !== "patch" && !frame.includes('"label":"2029"')) fail();
+            if (type !== "buses") {
+              try {
+                const data = JSON.parse(
+                  frame.slice(frame.indexOf("data: ") + 6),
+                );
+                board =
+                  type === "snapshot" ? data.arrivals : applyPatch(board, data);
+                const count = Number(stop) - 10000 < 15 ? 56 : 55;
+                if (
+                  board.timestamp !== sequence ||
+                  board.arrivals.length !== count ||
+                  board.arrivals.some(
+                    (r) =>
+                      r.stop !== stop ||
+                      r.time !== sequence ||
+                      !r.trip.startsWith("synthetic-"),
+                  )
+                )
+                  fail();
+              } catch {
+                fail();
+              }
+            }
             if (type === "snapshot") {
               if (
                 snapshot ||
@@ -253,10 +276,20 @@ async function stage(riders, cycles) {
       await publish(seq);
       await waitUntil(
         () => updates.length === n * riders * 2 || errors > 0,
-        Math.min(interval, 5000),
+        Math.min(interval, 12000),
       );
       memory();
       if (updates.length !== n * riders * 2) break;
+      if (cycles > 10 && (n % 4 === 1 || n === cycles))
+        console.log(
+          JSON.stringify({
+            cycle: n,
+            elapsedMs: Math.round(performance.now() - heldSince),
+            updates: updates.length,
+            errors,
+            rssMiB: sample(),
+          }),
+        );
       if (n < cycles)
         await sleep(Math.max(0, interval - (performance.now() - start)));
     }
@@ -283,6 +316,7 @@ async function stage(riders, cycles) {
     updateMaxMs: Math.max(0, ...updates),
     errors,
     remaining,
+    pairBytes: Math.round(updateBytes / (riders * cycles)),
     MiB: Math.round(bytes / 1048576),
     peakMiB: { redis: peak[0], api: peak[1], web: peak[2], driver: peak[3] },
   };

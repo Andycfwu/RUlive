@@ -28,8 +28,10 @@ async function setup(t, seed) {
   await once(api.server, "listening");
   const base = "http://127.0.0.1:" + api.server.address().port;
   const get = (path, options) => fetch(base + path, options);
-  async function open() {
-    const res = await get("/v1/events", { signal: AbortSignal.timeout(10000) });
+  async function open(stop = "") {
+    const res = await get("/v1/events" + stop, {
+      signal: AbortSignal.timeout(10000),
+    });
     assert.match(res.headers.get("content-type"), /^text\/event-stream/);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     t.after(() => reader.cancel().catch(() => {}));
@@ -176,4 +178,38 @@ test("probes distinguish liveness, readiness and recovery from corrupt cache sta
     await metric(),
     /transit_recoveries_total\{.*redis_read.*buses.*\} 1/,
   );
+});
+
+test("stop subscriptions isolate snapshots and replace a cleared board", async (t) => {
+  const { open, get, store } = await setup(t);
+  const ts = now() - 5;
+  const stop = "08abc1a6-4745-4484-a4c5-825fb876884e";
+  const call = {
+    stop,
+    at: ts + 120,
+    time: ts,
+    id: "a",
+    trip: "fixture",
+    pattern: 0,
+    route: "B",
+    label: null,
+  };
+  await store.write("arrivals", {
+    timestamp: ts,
+    arrivals: [call, { ...call, stop: "10071" }],
+  });
+  assert.equal((await get("/v1/events?stop=invalid")).status, 400);
+  const a = await open("?stop=" + stop),
+    b = await open("?stop=10071");
+  const snap = await a.next();
+  assert.deepEqual(snap.data.arrivals.arrivals, [call]);
+  assert.equal((await b.next()).data.arrivals.arrivals.length, 1);
+  await store.write("arrivals", {
+    timestamp: ts + 1,
+    arrivals: [{ ...call, time: ts + 1 }],
+  });
+  const update = await a.next();
+  assert.equal(update.event, "patch");
+  assert.deepEqual(update.data.rows, [[0, call.at, ts + 1]]);
+  assert.deepEqual((await b.next()).data.rows, []);
 });
