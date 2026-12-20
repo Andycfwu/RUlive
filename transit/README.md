@@ -168,3 +168,35 @@ For a spot check run `curl -sS http://127.0.0.1:4191/metrics`. Scrape both proce
 2. If TripShot fails, inspect the affected feed's error, failures and nextPollAt. Its collector backs off independently to at most 120 seconds. A valid response resets it to 15 seconds. The normal 90-second freshness limit still applies. The separate web fallback retains its existing retry policy.
 3. If Redis fails, check the local Redis process and the worker's nextWriteRetryAt. While a snapshot is fresh, the worker retries publishing it at five-second intervals without extra provider calls or extending expiry. The API reconciles subscriptions and reads every five seconds. A bad snapshot clears only that feed. A newer valid publication restores it.
 4. If schedule versions differ, use the same static import for both processes and rebuild the preview. Recheck `npm run monitor` and confirm both feeds have current timestamps.
+
+## Synthetic rider load test (3D.4G)
+
+Run from transit on an otherwise quiet Mac with Node 24, a local GTFS import, and redis-server on PATH or in .preview/bin. Build once with `npm run build`. Run `npm run bench:load` for 50, 150, 300 and 500 concurrent riders. Each stage uses three pairs of updates spaced three seconds apart. For a longer check at the normal feed cadence run:
+
+```sh
+RIDERS=500 ROUNDS=5 INTERVAL_MS=15000 npm run bench:load
+```
+
+- The driver starts dedicated loopback processes. Redis on 6397 uses a temporary password with persistence disabled. The API on 4196 uses a synthetic namespace. A separate production Next server on an ephemeral port serves only GET /api/events. The load generator cannot target a remote host. Leave TRANSIT_LOAD_TEST unset outside the child processes.
+- The generator writes synthetic full feeds to Redis, bypassing ingestion and TripShot. Each simulated rider opens one HTTP/1.1 stream via the real web proxy. The test ramps in groups of ten with at least 50 ms between groups. It checks the API client count, snapshot and update timestamps, complete SSE frame boundaries, fixture markers, duplicates, errors and teardown. It excludes heartbeat frames from update counts.
+- The report includes initial snapshot time per connection, Redis publication to complete SSE frame arrival, and sampled resident memory in MiB. Latencies include local driver overhead. Sampled memory during ramp and after delivery can miss short peaks. The client inspects frames without parsing every JSON object or rendering a map.
+- A passing stage requires every connection, snapshot and expected feed event, zero client errors, zero API clients remaining within five seconds, initial snapshot p95 under 2 seconds and max under 2.5 seconds, and combined update p95 under 1 second. These are local test targets. The driver stops after a failed stage. A nonzero exit can also indicate an incomplete test, including host resource limits.
+- RIDERS accepts up to 12 comma-separated stages of 1–750 clients. ROUNDS accepts 1–20 paired broadcasts. INTERVAL_MS accepts 2000–15000. The driver stops if a combined RSS sample exceeds 1600 MiB. Keep the normal Redis, API and worker out of this test. No kernel tuning is required.
+
+### Local evidence
+
+On the 8 GiB Apple silicon development Mac with Node 24.14.1, an accelerated run delivered the following results. Each stage broadcast three GPS and three arrival updates per rider. Every passing stage had zero errors and released all clients.
+
+| Riders | Initial snapshot p95 | Update p95 | Delivered / expected |
+| ---: | ---: | ---: | ---: |
+| 50 | 25 ms | 40 ms | 300 / 300 |
+| 150 | 17 ms | 110 ms | 900 / 900 |
+| 300 | 19 ms | 184 ms | 1,800 / 1,800 |
+| 500 | 17 ms | 302 ms | 3,000 / 3,000 |
+| 750 | 15 ms | 788 ms | 4,500 / 4,500 |
+
+An exploratory 1,000-rider stage hit macOS ENOBUFS when the driver attempted a loopback health connection. It did not produce a valid capacity measurement. The shipped test caps stages at 750 to avoid repeating that condition on this host. Production capacity requires separate load-generator hosts and representative network, TLS and deployment conditions.
+
+Each update pair contained 30 synthetic buses and 1,500 predictions. The arrival feed alone was roughly 276 KB of JSON versus 4 KB for GPS. At 500 riders, full broadcast pairs every 15 seconds imply about 75 Mbit/s of uncompressed average outbound payload before initial connections, protocol overhead or burst headroom. This is a payload estimate. No external network capacity was measured.
+
+A separate normal-cadence run held 500 simultaneous streams for 61.4 seconds after a 2.6-second ramp. All 500 snapshots and 5,000 feed events arrived. Snapshot p95 was 19 ms, GPS p95 was 29 ms and arrivals p95 was 303 ms. The slowest update took 327 ms. There were no observed client failures or remaining streams. Sampled peak RSS was 446 MiB for Next, 232 MiB for the API, 8 MiB for Redis and 331 MiB for the generator. Use 500 as a local regression target. This short run does not establish long-term stability, physical phone performance, reconnect storm capacity or the maximum number of production riders.

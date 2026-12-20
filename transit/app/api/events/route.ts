@@ -4,7 +4,9 @@ export async function GET(request: Request) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2000);
   try {
-    const upstream = await fetch("http://127.0.0.1:4191/v1/events", {
+    // Only the isolated benchmark server opts into the synthetic API.
+    const port = process.env.TRANSIT_LOAD_TEST === "1" ? 4196 : 4191;
+    const upstream = await fetch(`http://127.0.0.1:${port}/v1/events`, {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.any([request.signal, controller.signal]),

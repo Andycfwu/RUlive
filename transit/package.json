@@ -17,7 +17,8 @@
   "test:redis": "node --experimental-strip-types --test tests/*.integration.mjs",
   "redis:inspect": "node --experimental-strip-types ingestion/inspect.ts",
   "api": "node --experimental-strip-types api/main.ts",
-  "monitor": "node scripts/monitor.mjs"
+  "monitor": "node scripts/monitor.mjs",
+  "bench:load": "node --experimental-strip-types scripts/bench-load.mjs"
  },
  "dependencies": {
   "@googlemaps/polyline-codec": "^1.0.28",
