@@ -214,3 +214,24 @@ Set TRANSIT_SHARED_ONLY=1 for deployed web processes. The packaged web service s
 Use `npm run schedule:stage` to validate the local .gtfs/source.zip or pass another local archive after `--`. The importer checks coverage and geometry in a temporary directory, then atomically replaces .gtfs/candidate.zip on success. Invalid inputs leave the active build and previous candidate alone. Compare the reported SHA-256 with the running services and review service changes before promotion. A new build must use one archive across web, worker and API. Never commit a downloaded ZIP or generated data.
 
 After provider authorization, a scheduled job may run `TRANSIT_ALLOW_DOWNLOAD=yes npm run schedule:stage -- --download` to fetch and validate the fixed provider archive. No automatic download or publication is enabled by default. The online check limits input to 32 MiB. Real-time responses are limited to 8 MiB each. Run `npm audit` after dependency updates. The protobufjs-cli glob override addresses the transitive advisory while preserving its glob.sync interface.
+
+## Private deployment rehearsal (3D.4J)
+
+From this directory use a current Docker Engine and Compose v2 or later with BuildKit. Only local Docker was tested. No local npm install, map assets, AWS account, passwords or TripShot downloads are needed. Build on the target architecture. Always use a trusted local builder. Run the following from a clean checkout.
+
+```sh
+docker compose up --build -d --wait --wait-timeout 90
+docker compose exec -T api node scripts/monitor.mjs
+node scripts/check-stack.mjs
+docker compose down
+```
+
+The last check requires Node 24 on the host. During the test open http://127.0.0.1:4189 on the host. Expect DEMO, test stops, simulated ETAs and invented route geometry. The browser still requests basemap tiles from OpenFreeMap. Only the synthetic schedule and fixture are used by the default stack. Never use the rehearsal for travel.
+
+Nginx publishes one loopback port. Redis, the single worker, the API, and Next run as separate unprivileged processes sharing its network namespace. They bind internal services to loopback. The shared namespace is a single trust boundary and single-host failure domain. Redis is disposable. Recreate the whole project together after an edge change. The worker owns the sole diagnostics listener before starting its polling loops. Never scale it out without coordination. Container health probes test liveness. Run the monitor separately to verify feed freshness and Redis publication. Logs rotate locally. The edge disables SSE buffering, restricts public paths, and allows 16 concurrent streams per source address. Shared campus NAT needs a separate limit review before public testing.
+
+### Optional approved schedule build
+
+Keep both the archive and derived images private. Only after reviewing the candidate from schedule:stage, export GTFS_SHA256 with its exact digest and GTFS_RETRIEVED with the original UTC download timestamp. Run `node scripts/build-schedule.mjs`. This builds locally and never starts collection. A dedicated build context contains one archive. Docker can cache that input locally. The runtime image retains derived records and the trip lookup. It excludes the ZIP, certificates and local environment files.
+
+For an authorized live test only, stop the rehearsal, then use the two Compose files together with `docker compose -f compose.yaml -f compose.live.yaml up --no-build -d --wait --wait-timeout 90` with the reviewed variables and TRANSIT_ALLOW_COLLECTION=yes. Without that explicit opt-in the worker exits before contacting TripShot. Check the monitor and version, then stop with the same files and `down`. The live override disables automatic worker restart. Keep the previous approved image and digest for rollback. Collection permission, polling limits, public display and redistribution must be resolved separately. Do not upload a schedule image for a synthetic trial.

@@ -76,3 +76,10 @@ vendor/
 /transit/.preview/
 !/transit/api/*.ts
 !/transit/app/api/events/route.ts
+!/transit/.dockerignore
+!/transit/Dockerfile
+!/transit/compose.yaml
+!/transit/compose.live.yaml
+!/transit/deploy/
+!/transit/deploy/nginx.conf
+!/transit/deploy/*.md

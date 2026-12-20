@@ -24,6 +24,7 @@ import {
   Check,
 } from "lucide-react";
 import {
+  synthetic,
   arrivals,
   campuses,
   stops,
@@ -392,13 +393,17 @@ export default function Home() {
             <ChevronDown size={16} />
           </button>
           <button className="feed-status" onClick={() => open("appearance")}>
-            {feed.status === "loading"
-              ? "…"
-              : feed.status === "offline"
-                ? "OFF"
-                : feed.buses.some((b) => visible.some((r) => r.id === b.route))
-                  ? "LIVE"
-                  : "NO GPS"}
+            {synthetic
+              ? "DEMO"
+              : feed.status === "loading"
+                ? "…"
+                : feed.status === "offline"
+                  ? "OFF"
+                  : feed.buses.some((b) =>
+                        visible.some((r) => r.id === b.route),
+                      )
+                    ? "LIVE"
+                    : "NO GPS"}
           </button>
         </div>
         <div className="tools flex gap-2">
@@ -519,7 +524,12 @@ export default function Home() {
               </div>
             ) : (
               <>
-                <h2>Upcoming arrivals {next && <small>TripShot</small>}</h2>
+                <h2>
+                  Upcoming arrivals{" "}
+                  {next && (
+                    <small>{synthetic ? "Simulated" : "TripShot"}</small>
+                  )}
+                </h2>
                 {!next && <p role="status">{etaMessage}</p>}
                 {board.map((a) => (
                   <button
@@ -643,19 +653,27 @@ export default function Home() {
               );
             })}
             <h2>About this map</h2>
-            <p>
-              Independent Rutgers transit prototype. Routes and stops from
-              Rutgers TripShot GTFS ({sourceDate} UTC). Lines show the most
-              common scheduled pattern. TripShot vehicle positions refresh about
-              every 15 seconds. Movement along the route is estimated between
-              the last two reports and can lag behind the bus. OFF means the
-              feed is unavailable. NO GPS means no fresh positions match the
-              displayed routes. Arrival predictions come from TripShot trip
-              updates and can change. Due means under a minute. Use TripShot for
-              travel. Location stays on this device. Campus is estimated from
-              nearby stops. Distances are straight-line estimates. Use the
-              location arrow to turn automatic detection on or off.
-            </p>
+            {synthetic ? (
+              <p>
+                Synthetic test data. All routes, stops, positions and times are
+                simulated. Do not use for travel.
+              </p>
+            ) : (
+              <p>
+                Independent Rutgers transit prototype. Routes and stops from
+                Rutgers TripShot GTFS ({sourceDate} UTC). Lines show the most
+                common scheduled pattern. TripShot vehicle positions refresh
+                about every 15 seconds. Movement along the route is estimated
+                between the last two reports and can lag behind the bus. OFF
+                means the feed is unavailable. NO GPS means no fresh positions
+                match the displayed routes. Arrival predictions come from
+                TripShot trip updates and can change. Due means under a minute.
+                Use TripShot for travel. Location stays on this device. Campus
+                is estimated from nearby stops. Distances are straight-line
+                estimates. Use the location arrow to turn automatic detection on
+                or off.
+              </p>
+            )}
             <a
               className="row"
               href="https://rutgers.tripshot.com/"
@@ -683,7 +701,9 @@ export default function Home() {
             {vehicle?.id && (
               <p>
                 {tracked
-                  ? "TripShot position · " +
+                  ? (synthetic
+                      ? "Simulated position · "
+                      : "TripShot position · ") +
                     new Date(tracked.time * 1000).toLocaleTimeString() +
                     " · Map movement estimated"
                   : "Position no longer available on this route"}

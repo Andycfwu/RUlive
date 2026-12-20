@@ -286,7 +286,10 @@ const snapshot = {
   publisher: feed.feed_publisher_name,
   version: feed.feed_version,
   sha256: createHash("sha256").update(source).digest("hex"),
-  retrieved: statSync(input).mtime.toISOString(),
+  retrieved:
+    input === "/schedule/candidate.zip"
+      ? new Date(process.env.GTFS_RETRIEVED).toISOString()
+      : statSync(input).mtime.toISOString(),
   trips: trips.size,
   shapes: shapes.size,
   stops,

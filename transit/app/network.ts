@@ -1,6 +1,7 @@
 import snapshot from "./gtfs.json" with { type: "json" };
 import type { Point, Prediction } from "../core/contracts";
 export type { Point, Prediction } from "../core/contracts";
+export const synthetic = snapshot.sha256 === "synthetic";
 export const campuses = [
   "Livingston",
   "Busch",

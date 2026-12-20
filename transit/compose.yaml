@@ -1,0 +1,73 @@
+name: rulive-transit
+x-service: &service
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "2"}
+  pids_limit: 128
+
+x-probe: &probe
+  interval: 10s
+  timeout: 4s
+  retries: 3
+  start_period: 10s
+
+x-app: &app
+  <<: *service
+  network_mode: service:edge
+  image: rulive-transit:synthetic
+  pull_policy: never
+  environment:
+    TRANSIT_REDIS_URL: redis://127.0.0.1:6391
+  depends_on:
+    redis: { condition: service_healthy }
+
+services:
+  edge:
+    <<: *service
+    image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    user: "101:101"
+    entrypoint: ["nginx","-g","daemon off;"]
+    ports: ["127.0.0.1:4189:8080"]
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/live"]
+  redis:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis
+    network_mode: service:edge
+    tmpfs: ["/data:size=80m,mode=1777"]
+    command: ["redis-server","--bind","127.0.0.1","--port","6391","--save","","--appendonly","no","--maxmemory","64mb","--maxmemory-policy","noeviction"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "redis-cli","-p","6391","ping"]
+  worker:
+    <<: *app
+    command: ["node","ingestion/main.ts","--watch"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","node","scripts/probe.mjs","4190"]
+  api:
+    <<: *app
+    command: ["node","api/main.ts"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","node","scripts/probe.mjs","4191"]
+  web:
+    <<: *app
+    build: .
+    environment:
+      TRANSIT_SHARED_ONLY: "1"
+    depends_on:
+      api: {condition: service_healthy}
+      worker: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: ["CMD","node","scripts/probe.mjs","4188"]

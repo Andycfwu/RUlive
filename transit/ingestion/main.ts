@@ -7,13 +7,36 @@ import { createStore } from "./redis.ts";
 import network from "../app/gtfs.json" with { type: "json" };
 import { createMonitor } from "../core/monitor.ts";
 
+import { fixture } from "../scripts/load-profile.mjs";
+import type { Snapshot } from "../core/contracts.ts";
+
+const demo = network.sha256 === "synthetic";
+if (
+  !demo &&
+  process.env.TRANSIT_SHARED_ONLY === "1" &&
+  process.env.TRANSIT_ALLOW_COLLECTION !== "yes"
+)
+  throw Error("Collection disabled in deployment mode");
+
 const monitor = createMonitor("worker");
 const url = process.env.TRANSIT_REDIS_URL;
 const store = url ? createStore(url) : null;
-const buses = createFeed("buses", vehicles, Date.now, store?.write, monitor);
+const buses = createFeed(
+  "buses",
+  demo
+    ? async () =>
+        fixture(Math.floor(Date.now() / 1000)).buses as Snapshot<"buses">
+    : vehicles,
+  Date.now,
+  store?.write,
+  monitor,
+);
 const arrivals = createFeed(
   "arrivals",
-  predictions,
+  demo
+    ? async () =>
+        fixture(Math.floor(Date.now() / 1000)).arrivals as Snapshot<"arrivals">
+    : predictions,
   Date.now,
   store?.write,
   monitor,

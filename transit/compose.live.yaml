@@ -1,0 +1,19 @@
+# Optional local override. Never enable collection during a synthetic rehearsal.
+x-approved: &approved
+  image: rulive-transit:schedule-${GTFS_SHA256:?Set the reviewed archive digest}
+  restart: "no"
+services:
+  web:
+    <<: *approved
+    build:
+      args:
+        GTFS_SHA256: ${GTFS_SHA256}
+        GTFS_RETRIEVED: ${GTFS_RETRIEVED:?Set the verified UTC retrieval timestamp}
+      additional_contexts:
+        schedule: ./.gtfs/reviewed
+  api:
+    <<: *approved
+  worker:
+    <<: *approved
+    environment:
+      TRANSIT_ALLOW_COLLECTION: ${TRANSIT_ALLOW_COLLECTION:-no}

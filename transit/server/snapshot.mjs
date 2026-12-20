@@ -25,7 +25,7 @@ export async function readFeed(key, legacy) {
   const data = (await pending)?.[key];
   if (data) {
     try {
-      return current(key, data);
+      return { ...current(key, data), version: network.sha256 };
     } catch {
       /* Stale shared state. Use the on-demand reader. */
     }

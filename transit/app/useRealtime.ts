@@ -78,6 +78,8 @@ function channel<K extends keyof Feeds>(
       if (!res.ok) throw Error();
       const data = await res.json();
       if (controller.signal.aborted) return;
+      if (data.version !== undefined && data.version !== network.sha256)
+        throw Error("Schedule changed");
       accept(data, start);
       retry = window.setTimeout(poll, 15000);
     } catch {
