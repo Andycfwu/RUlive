@@ -265,3 +265,40 @@ The ARM64 Linux Compose test ran 1,000 streams for 614.9 seconds including a 2.0
 Redis loss degraded readiness and recovered after restart. Stopping the API caused polling and an unavailable response. Chromium reconnected without refreshing the page. After stopping the worker, both feeds expired about 86 seconds later, within the 90-second freshness window measured from the last report. Restarting the worker restored the selected LX ETA. The mobile demo checks passed three times each with streaming and at capacity in Chromium and WebKit. One earlier WebKit page-load error did not recur. No physical device result is implied. The committed-input demo also passed the stack smoke test in a separate emulated Linux AMD64 project on a different loopback port.
 
 The macOS 500-rider run at 15-second intervals logged all 121,000 updates with zero recorded errors over 30 minutes. Its final statistics step exceeded the call stack while spreading latency samples into Math.max. Treat that first report as incomplete. After replacing the spread with a reduction and covering 181,500 samples in a regression test, the 500-rider rerun at two-second intervals passed all gates. It held 241.3 seconds, delivered 121,000/121,000 updates and drained every client. Initial snapshot p95 was 16 ms, GPS p95 54 ms, ETA p95 65 ms, combined update p95 62 ms and maximum update latency 156 ms. Mean uncompressed update pair size was 5,728 bytes per rider, about 98% below the former 280 KB full-board fixture. Real traffic and trip turnover will change the savings.
+
+## Offline pedestrian graph (3D.6B)
+
+This research build covers Livingston, Busch, College Avenue, Douglass and Cook in one continuous WGS84 rectangle including downtown and intervening neighborhoods. The source is [Geofabrik New Jersey](https://download.geofabrik.de/north-america/us/new-jersey/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Keep this database separate from Rutgers and TripShot data. Retain attribution and review ODbL obligations before publishing derived data. Neither the web app nor the transit services load this graph.
+
+Run from transit with uv and curl. The Python 3.11 extractor pins pyosmium and checks the PBF SHA-256 before reading. Only the download and initial dependency setup need network access. For a future refresh, verify the new dated extract against the distributor checksum, update the URL and digest in extract.py and here, then repeat the audit. A retired archive URL requires the cached input or a deliberate refresh.
+
+```sh
+mkdir -p .preview/walk
+d=.preview/walk
+curl -fSL --retry 2 https://download.geofabrik.de/north-america/us/new-jersey/new-jersey-261220.osm.pbf -o "$d/nj.osm.pbf"
+uv run --python 3.11 tools/walking/extract.py "$d/nj.osm.pbf" "$d/area.json"
+uv run --python 3.11 python tools/walking/graph.py "$d/area.json" "$d/graph.json"
+uv run --python 3.11 python -m unittest discover -s tools/walking
+# Optional proximity screen using an existing local schedule
+uv run --python 3.11 python tools/walking/audit.py "$d/graph.json" app/gtfs.json
+```
+
+The ignored area.json retains highway node references, including breaks outside the bounds. Graph schema 1 uses OSM IDs as keys. Nodes hold [longitude, latitude, tags], ways hold selected tags, and edges hold [from node, to node, way, metres, bidirectional]. Distances use a local equirectangular approximation. Each consecutive pair contributes once regardless of walking direction. Explicit reverse pedestrian one-ways swap the endpoints. Vehicle one-way rules do not impose pedestrian direction.
+
+Only shared node IDs connect ways. The filter keeps mapped footways, pedestrian streets, steps, paths and outdoor corridors, plus selected shared roads with explicit pedestrian permission. It omits polygon interiors and perimeters tagged area=yes, uncertain barriers, conditional access, indoor paths and implicit roadside walking. It never inserts connections across gaps. Missing OSM tags, turn restrictions in relations, unmarked crossings, construction changes and entrances still need review. No boarding links, routing instructions or accessibility guarantees are provided.
+
+### December 20, 2026 extract
+
+The PBF timestamp is 21:21:20 UTC. The graph has 27,668 nodes, 6,466 ways, 29,357 segments and 503.103 km of summed segment length across the study rectangle, including non-university streets and trails. It contains 4,928 junctions with at least three neighbors, 2,770 crossing nodes and 86 stair ways. All retained segments in this snapshot are bidirectional. The largest of 325 weakly connected components has 20,165 nodes. Clipping, missing tags and conservative exclusions can split otherwise connected paths.
+
+| Schedule campus | Stops | Within 25 m of any segment | Within 25 m of largest component |
+| --- | ---: | ---: | ---: |
+| Livingston | 4 | 4 | 4 |
+| Busch | 9 | 9 | 8 |
+| College Ave | 7 | 7 | 7 |
+| Douglass | 4 | 3 | 3 |
+| Cook | 2 | 2 | 0 |
+
+Both local schedule snapshots (d14149f9 and 76803e0d) produced these counts. The screen excludes off-campus 33 Knightsbridge Road. It uses point-to-segment distance without inferring correct curb, crossing or pedestrian access. Component roots are the smallest node IDs for this build only.
+
+Review Red Oak Lane first. Its closest retained segment is 59.5 m away in a two-node component. The road centerline runs near the stop but provides no verified walking connection. Rodkin is 2.0 m from a 56-node component. Lipman Hall and Biel Road are 7.0 and 5.6 m from the same 675-node component. Preserve those gaps until independently checked. Hill Center's directional stops also require separate boarding-side verification even though both pass the proximity screen.
