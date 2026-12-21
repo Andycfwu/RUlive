@@ -735,3 +735,176 @@ h3 {
 [data-dark="true"] .catch-tight {
   color: #ffbf75;
 }
+.savable,
+.save-options,
+.save-options button,
+.check-line,
+.form-actions,
+.lesson-buttons,
+.alert-banner,
+.alert-banner button {
+  display: flex;
+  align-items: center;
+}
+.savable .row {
+  flex: 1;
+  min-width: 0;
+}
+.savable .row span,
+.saved-panel .row span,
+.alert-banner span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.savable .row:disabled {
+  color: var(--mute);
+}
+.icon-action {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-height: 46px;
+  color: var(--mute);
+  flex-shrink: 0;
+}
+.icon-action[aria-pressed="true"],
+.saved-panel .icon-action {
+  color: var(--text);
+}
+.save-options {
+  margin: -6px 0 5px;
+  justify-content: space-between;
+}
+.save-options button {
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 42px;
+  padding: 0 8px;
+}
+.saved-panel .trip-action span {
+  flex: 1;
+}
+.saved-panel a {
+  text-decoration: underline;
+}
+.saved-panel .trip-action,
+.saved-panel .row {
+  overflow-wrap: anywhere;
+}
+.class-form {
+  margin-bottom: 20px;
+}
+.saved-panel label:not(.search, .trip-action),
+.class-form fieldset {
+  display: block;
+  margin-top: 14px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.class-form label > input:not([type="checkbox"], [type="search"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--soft);
+  padding: 9px 10px;
+  margin-top: 6px;
+  min-height: 43px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.saved-panel label.check-line {
+  display: flex;
+  gap: 10px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.check-line input {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: #1266c3;
+}
+.date-pair,
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.weekdays {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 6px;
+}
+.weekdays button,
+.form-actions button {
+  min-height: 42px;
+  padding: 2px 0;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.weekdays button[aria-pressed="true"],
+.form-actions button[type="submit"] {
+  color: var(--bg);
+  background: var(--text);
+}
+.form-actions {
+  gap: 10px;
+  margin-top: 16px;
+}
+.form-actions button {
+  flex: 1;
+  font-size: 16px;
+}
+.lesson-buttons {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.lesson-buttons button {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+}
+.class-import .trip-action {
+  cursor: pointer;
+  position: relative;
+}
+.class-import input {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  width: 100%;
+  opacity: 0;
+}
+.class-import label:focus-within {
+  outline: 2px solid currentColor;
+}
+.picker-list {
+  max-height: 26dvh;
+  overflow: auto;
+}
+.advice .row {
+  line-height: 1.45;
+}
+.advice .row b {
+  font-size: 15px;
+  margin: 5px 0;
+}
+.alert-banner {
+  padding: 5px 8px;
+  gap: 5px;
+}
+.alert-banner button {
+  gap: 8px;
+  min-height: 42px;
+  min-width: 38px;
+  justify-content: center;
+  text-align: left;
+}
+.alert-banner button:first-of-type {
+  padding-left: 7px;
+}

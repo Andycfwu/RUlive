@@ -2,6 +2,8 @@
 import { useMemo, useState } from "react";
 import {
   ArrowUpDown,
+  Bookmark,
+  CalendarPlus,
   ChevronRight,
   MapPin,
   Navigation,
@@ -23,7 +25,11 @@ import { interval, timing } from "./itinerary";
 import { stops } from "./network";
 import { CatchResults, TripResults, Disruptions } from "./TripResults";
 
+import type { SavedState } from "./useSaved";
+import { sameTrip } from "../core/preferences";
 type Props = {
+  saved: SavedState;
+  onClass: () => void;
   request: Request;
   items: Place[];
   fix: Fix | null;
@@ -34,6 +40,8 @@ type Props = {
   onMap: (trip: Preview) => void;
 };
 export default function Journey({
+  saved,
+  onClass,
   request,
   items,
   fix,
@@ -63,6 +71,7 @@ export default function Journey({
   const results = edit ? searchPlaces(items, query) : [];
   const label = (id: string) =>
     id === "here" ? "My location" : (place(id)?.name ?? "Choose a place");
+  const bookmarked = saved.value.trips.some((p) => sameTrip(p, request));
   const heading = (
     <>
       <h1>{request.catchAt ? "Can I catch it?" : "Directions"}</h1>
@@ -104,6 +113,27 @@ export default function Journey({
   return (
     <div className="journey">
       {heading}
+      {!edit && target && request.from !== request.to && (
+        <>
+          <div className="save-options">
+            <button
+              aria-pressed={bookmarked}
+              disabled={!bookmarked && saved.value.trips.length >= 100}
+              onClick={() => saved.trip(request)}
+            >
+              <Bookmark size={17} fill={bookmarked ? "currentColor" : "none"} />
+              {bookmarked ? "Trip saved" : "Save trip"}
+            </button>
+            <button onClick={onClass}>
+              <CalendarPlus size={17} />
+              Add class
+            </button>
+          </div>
+          {saved.temporary && (
+            <p role="status">Changes last only in this tab.</p>
+          )}
+        </>
+      )}
       {failed && (
         <button className="trip-action" onClick={retry}>
           Walking map unavailable · Retry
@@ -150,6 +180,10 @@ export default function Journey({
         </div>
       ) : request.from === "here" && !fix ? (
         <p>Use the location arrow or choose a starting place.</p>
+      ) : router &&
+        ((!target && !request.catchAt) ||
+          (!origin && request.from !== "here")) ? (
+        <p>Choose a starting place and destination from the current map.</p>
       ) : request.from === request.to ? (
         <p>Choose two different places.</p>
       ) : (
@@ -182,7 +216,10 @@ function Options({
   onMap,
   target,
   origin,
-}: Omit<Props, "failed" | "retry"> & { target?: Place; origin?: Place }) {
+}: Omit<Props, "failed" | "retry" | "saved" | "onClass"> & {
+  target?: Place;
+  origin?: Place;
+}) {
   const { now, feed, table, failed, retry } = usePlanner(true);
   const { catchAt, timing: when } = request;
   const range = interval(now, when);

@@ -5,12 +5,15 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactElement,
 } from "react";
 import { useRealtime, useArrivals, type Vehicle } from "./useRealtime";
 import { useLocation } from "./useLocation";
 import dynamic from "next/dynamic";
 import {
   ChevronDown,
+  Star,
+  Bookmark,
   ChevronRight,
   Navigation,
   Pin,
@@ -50,12 +53,19 @@ import {
   type Preview,
   type Request as Directions,
 } from "./places";
+import { useSaved } from "./useSaved";
+const Saved = dynamic(() => import("./Saved"), {
+  ssr: false,
+  loading: () => <p role="status">Opening saved places…</p>,
+});
+const Alerts = dynamic(() => import("./Alerts"), { ssr: false });
 const Journey = dynamic(() => import("./Journey"), {
   ssr: false,
   loading: () => <p role="status">Loading directions…</p>,
 });
 const MapView = dynamic(() => import("./MapView"), { ssr: false });
 type Panel =
+  | "saved"
   | "journey"
   | "preview"
   | "compact"
@@ -83,10 +93,16 @@ export default function Home() {
   const [pin, setPin] = useState(false);
   const [route, setRoute] = useState<Route>();
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
+  const saved = useSaved();
+  const [draft, setDraft] = useState<Directions>();
+  const [savedTab, setSavedTab] = useState<"Favorites" | "Classes" | "Alerts">(
+    "Favorites",
+  );
   const [request, setRequest] = useState<Directions>({ from: "", to: "" });
   const [preview, setPreview] = useState<Preview>();
   const walking = useWalking(
-    !synthetic && (panel === "journey" || panel === "search"),
+    !synthetic &&
+      (panel === "journey" || panel === "search" || panel === "saved"),
   );
   const items = useMemo(() => places(walking.router), [walking.router]);
   const showTimes =
@@ -226,6 +242,11 @@ export default function Home() {
     setRequest({ from, to });
     open("journey");
   }
+  function showSaved(tab: typeof savedTab = "Favorites", pair?: Directions) {
+    setDraft(pair);
+    setSavedTab(tab);
+    open("saved");
+  }
   function compareDepartures() {
     setRequest({
       from: user ? "here" : "s:" + stops[stop].id,
@@ -364,13 +385,33 @@ export default function Home() {
   );
   const term = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(term);
-  const row = (r: Route) => (
-    <button className="row" key={r.id} onClick={() => select(r)}>
-      <Badge route={r} />
-      <span>{r.title}</span>
-      <ChevronRight />
-    </button>
-  );
+  function savable(id: string, label: string, content: ReactElement) {
+    if (synthetic || !(panel === "search" || panel === "more")) return content;
+    const marked = saved.value.stars.includes(id);
+    return (
+      <div key={id} className="savable">
+        {content}
+        <button
+          className="icon-action"
+          aria-label={(marked ? "Unsave " : "Save ") + label}
+          aria-pressed={marked}
+          onClick={() => saved.toggle(id)}
+        >
+          <Star fill={marked ? "currentColor" : "none"} size={19} />
+        </button>
+      </div>
+    );
+  }
+  const row = (r: Route) =>
+    savable(
+      "r:" + r.id,
+      r.id + " route",
+      <button className="row" key={r.id} onClick={() => select(r)}>
+        <Badge route={r} />
+        <span>{r.title}</span>
+        <ChevronRight />
+      </button>,
+    );
   const nearby = useMemo(
     () => (user ? nearbyStops(user, network) : []),
     [user, network],
@@ -389,7 +430,9 @@ export default function Home() {
   ).filter((i) => matches(stops[i].name + " " + stopArea(i)));
   function stopOption(i: number) {
     const info = nearby.find((s) => s.i === i);
-    return (
+    return savable(
+      "s:" + stops[i].id,
+      stops[i].name + " stop",
       <button className="row" key={i} onClick={() => chooseStop(i)}>
         <span>
           {stops[i].name}
@@ -404,7 +447,7 @@ export default function Home() {
           {info ? distanceLabel(info.meters) : stopArea(i)}
         </small>
         {stop === i && <Check />}
-      </button>
+      </button>,
     );
   }
   const found = routes.filter((r) => matches(r.id + " " + r.title));
@@ -478,6 +521,15 @@ export default function Home() {
           </button>
         </div>
       </header>
+      {!synthetic &&
+        (saved.value.changes || saved.value.classes.some((c) => c.remind)) && (
+          <Alerts
+            value={saved.value}
+            fix={fix}
+            blocked={!!message || !compact}
+            onOpen={(tab) => showSaved(tab)}
+          />
+        )}
       {message && (
         <div className="notice" role="status">
           {message}
@@ -550,9 +602,29 @@ export default function Home() {
             <X size={20} />
           </button>
         )}
+        {panel === "saved" && !synthetic && (
+          <Saved
+            source={{ items, fix, router: walking.router }}
+            saved={saved}
+            from={user ? "here" : "s:" + stops[stop].id}
+            initial={savedTab}
+            draft={draft}
+            onRoute={select}
+            onStop={chooseStop}
+            onSearch={() => open("search")}
+            failed={walking.failed}
+            retry={walking.retry}
+            onTrip={(trip) => {
+              setRequest(trip);
+              open("journey");
+            }}
+          />
+        )}
         {panel === "journey" && (
           <Journey
             {...walking}
+            saved={saved}
+            onClass={() => showSaved("Classes", request)}
             fix={fix}
             items={items}
             request={request}
@@ -698,26 +770,42 @@ export default function Home() {
                     <ChevronRight />
                   </button>
                 )}
+                {!synthetic && !term && (
+                  <button className="trip-action" onClick={() => showSaved()}>
+                    <Bookmark />
+                    Saved trips and classes
+                    <ChevronRight />
+                  </button>
+                )}
+                {saved.temporary && (
+                  <p role="status">
+                    Storage unavailable · Saves last only in this tab.
+                  </p>
+                )}
                 <h3>{user ? "Stops by distance · straight line" : "Stops"}</h3>
                 {results.map(stopOption)}
                 {buildings.length > 0 && (
                   <>
                     <h3>Buildings</h3>
-                    {buildings.map((p) => (
-                      <button
-                        key={p.id}
-                        className="row"
-                        onClick={() => directions(p.id)}
-                      >
-                        <span>
-                          {p.name}
-                          <small className="block">
-                            {p.area} {p.number && "· " + p.number}
-                          </small>
-                        </span>
-                        <ChevronRight />
-                      </button>
-                    ))}
+                    {buildings.map((p) =>
+                      savable(
+                        p.id,
+                        p.name + " building",
+                        <button
+                          key={p.id}
+                          className="row"
+                          onClick={() => directions(p.id)}
+                        >
+                          <span>
+                            {p.name}
+                            <small className="block">
+                              {p.area} {p.number && "· " + p.number}
+                            </small>
+                          </span>
+                          <ChevronRight />
+                        </button>,
+                      ),
+                    )}
                   </>
                 )}
                 {term && walking.failed && (

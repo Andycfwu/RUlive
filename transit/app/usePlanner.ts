@@ -61,7 +61,7 @@ async function refresh() {
       )
     )
       throw Error("Invalid planner data");
-    if (!current || current.feed.timestamp <= feed.timestamp)
+    if (!current || current.feed.timestamp < feed.timestamp)
       publish({ feed, received });
   } catch {
     // A missed poll doesn't restore a canceled trip while its notice is fresh.
@@ -85,6 +85,29 @@ function reset() {
   window.clearTimeout(timer);
   publish();
   if (!document.hidden && observers.size) void refresh();
+}
+
+// Switching between a map, a saved trip and alerts can briefly unmount
+// the last viewer. Reuse only the unexpired part of the current poll cycle.
+function remaining() {
+  return current
+    ? Math.max(
+        0,
+        Math.min(
+          15000 - (performance.now() - current.received),
+          1000 * (90 - elapsed(current)),
+        ),
+      )
+    : 0;
+}
+function pause() {
+  request?.abort();
+  request = undefined;
+  window.clearTimeout(timer);
+  const wait = remaining();
+  if (wait && !document.hidden)
+    timer = window.setTimeout(() => publish(), wait);
+  else publish();
 }
 
 // One short-lived reader for the planner, saved trips and opt-in alerts.
@@ -117,7 +140,10 @@ export function usePlanner(enabled: boolean) {
     setSample(current);
     if (observers.size === 1) {
       document.addEventListener("visibilitychange", reset);
-      void refresh();
+      window.clearTimeout(timer);
+      const wait = remaining();
+      if (wait && !document.hidden) timer = window.setTimeout(refresh, wait);
+      else reset();
     }
     const tick = window.setInterval(() => {
       if (document.hidden) return;
@@ -129,7 +155,7 @@ export function usePlanner(enabled: boolean) {
       observers.delete(setSample);
       if (!observers.size) {
         document.removeEventListener("visibilitychange", reset);
-        reset();
+        pause();
       }
     };
   }, [enabled, table]);
