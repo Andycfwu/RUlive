@@ -22,6 +22,7 @@ export type WalkingIndex = {
 export type Fix = { point: Point; accuracy: number };
 export type Walk = {
   points: Point[];
+  segments: number[];
   metres: number;
   seconds: number;
   steps: boolean;
@@ -254,12 +255,19 @@ export class WalkRouter {
       if (cost !== best[n]) continue;
       const end = pending.get(n);
       if (end) {
-        const line: Point[] = [];
+        const line: Point[] = [],
+          segments: number[] = [];
         let steps = false,
           crossings = 0,
           inside = false;
         for (let at = n; at !== -1; at = parent[at]) {
           line.push(points[at]);
+          if (
+            parent[at] >= 0 ||
+            (gps && separation(points[at], source.point) > 0.01)
+          )
+            segments.push(flags[at]);
+          else continue;
           steps ||= Boolean(flags[at] & 2);
           const crossing = Boolean(flags[at] & 4);
           if (crossing && !inside) crossings++;
@@ -267,9 +275,13 @@ export class WalkRouter {
         }
         if (gps && separation(line.at(-1)!, source.point) > 0.01)
           line.push(source.point);
-        if (!reverse) line.reverse();
+        if (!reverse) {
+          line.reverse();
+          segments.reverse();
+        }
         output.set(n, {
           points: line,
+          segments,
           steps,
           crossings,
           metres: metres[n] / 1000,
