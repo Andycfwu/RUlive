@@ -39,3 +39,18 @@ Confirm both ports say tailnet only. Check the dashboard sample time, check both
 * A stale feed, rate limit, or upstream outage uses the worker's existing backoff. A sampled 401 or 403 creates /var/lib/rulive-watch/denied and stops the worker. Review access before clearing that file. The monitor cannot see a denial if the worker dies before it reports the error.
 * Check `sudo journalctl -u rulive-watch --since '30 minutes ago'` and container logs if recovery fails. High RAM or disk use at 90% triggers a warning. No data is deleted automatically.
 * Test with `python3 -B deploy/ops/test_watch.py`. Run disruptive drills only on a separate synthetic stack. Verify a real HTTP 200 through the gateway after stopping and recovering Redis, the API, web, worker and gateway. Internal health alone can miss a disconnected network namespace.
+
+## Verify a private planner release
+
+Build the committed source bundle in a new private directory. The bundle omits the live Compose override, schedule and walking index. Stage the reviewed override separately. Reuse the host's verified candidate.zip and retrieval time and place the reviewed walking-v1.json beside it in .gtfs/reviewed. Check both input hashes before building. A schedule digest can span multiple application versions. Preserve the previous web, worker and API image IDs separately before replacing the schedule tag.
+
+Check the old monitor and denial lock before switching. Disable the watchdog, stop the previous stack before starting the new collector, and verify all five container health checks. Pin the new release and re-enable recovery as above. Confirm both the actual homepage and the two data files respond through the gateway. The gateway's /live alone can succeed while the web process is starting.
+
+Use the existing private tunnel or set RULIVE_DEMO_HOST to the private Serve hostname. The synthetic tunnel helper expects demo data. For a live release, use the direct loopback SSH forwarding command in [the rehearsal guide](aws-rehearsal.md). From transit with Playwright browsers installed, run the following checks against the approved live schedule during service from Livingston Plaza to Scott Hall.
+
+```sh
+node scripts/check-live.mjs "${GTFS_SHA256:?}"
+node scripts/check-live-planner.mjs "${GTFS_SHA256:?}"
+```
+
+The first checks for advancing positions and arrivals. The second uses disposable mobile Chromium and WebKit profiles, checks that the planner assets load on demand, compares timetable and prediction versions, opens a map preview and restores a saved trip. It uses a fixed origin and the shared feed. Run a separate physical phone check with Tailscale and Safari location access.
