@@ -74,5 +74,22 @@ export function routePreview(
     legs.push(piece);
   }
   if (plan.after.walk) legs.push({ path: plan.after.walk.points });
-  if (legs.some((l) => l.path.length > 1)) return { title, detail, legs };
+  if (!legs.some((l) => l.path.length > 1)) return;
+  const second = plan.legs[1];
+  if (!second) return { title, detail, legs };
+  const stop = stops[second.from.stop];
+  const route = routeOf(second.run.route);
+  // The recorded transfer stop can differ from the nearest point on the
+  // route shape. Do not draw a connecting path across the gap.
+  return {
+    title,
+    detail: "Change at " + stop.name,
+    legs,
+    change: {
+      point: stop.point,
+      name: stop.name,
+      route: route.id,
+      color: route.color,
+    },
+  };
 }

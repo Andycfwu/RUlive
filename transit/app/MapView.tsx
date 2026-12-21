@@ -225,12 +225,46 @@ export default function MapView(props: Props) {
     }
     m.on("style.load", paintTrip);
     if (m.getStyle()?.layers) paintTrip();
-    const pins = [legs[0].path[0], legs.at(-1)!.path.at(-1)!].map((p, i) => {
+    const endpoints = [legs[0].path[0], legs.at(-1)!.path.at(-1)!];
+    const pins = endpoints.map((p, i) => {
       const el = document.createElement("div");
       el.className = "trip-marker";
       el.textContent = i ? "B" : "A";
       return new Marker({ element: el }).setLngLat(p).addTo(m);
     });
+    const change = preview.change;
+    let placeLabel: (() => void) | undefined;
+    if (change) {
+      bounds.extend(change.point);
+      const el = document.createElement("div");
+      el.className = "trip-change";
+      const label = document.createElement("span");
+      label.textContent = "⇄ " + change.route;
+      el.append(label);
+      el.style.background = change.color;
+      el.setAttribute("role", "img");
+      el.setAttribute(
+        "aria-label",
+        "Change to " + change.route + " at " + change.name,
+      );
+      pins.push(new Marker({ element: el }).setLngLat(change.point).addTo(m));
+      // A short second ride may put the transfer next to B at phone zoom.
+      // Keep the dot fixed and fit its label on the less crowded side.
+      placeLabel = () => {
+        const width = m.getContainer().clientWidth;
+        const p = m.project(change.point);
+        let left = p.x - (width >= 800 ? 395 : 0);
+        let right = width - p.x;
+        for (const end of endpoints) {
+          const q = m.project(end);
+          if (Math.abs(q.y - p.y) >= 30) continue;
+          if (q.x < p.x) left = Math.min(left, p.x - q.x - 14);
+          else right = Math.min(right, q.x - p.x - 14);
+        }
+        el.classList.toggle("label-left", left > right);
+      };
+      m.on("moveend", placeLabel);
+    }
     function fit() {
       const width = m.getContainer().clientWidth,
         height = m.getContainer().clientHeight;
@@ -246,9 +280,11 @@ export default function MapView(props: Props) {
       });
     }
     fit();
+    placeLabel?.();
     m.on("resize", fit);
     return () => {
       m.off("resize", fit);
+      if (placeLabel) m.off("moveend", placeLabel);
       m.off("style.load", paintTrip);
       for (const pin of pins) pin.remove();
       for (const bus of [true, false])
@@ -321,7 +357,7 @@ export default function MapView(props: Props) {
     };
   }, [map]);
   useEffect(() => {
-    if (!map) return;
+    if (!map || preview) return;
     if (props.buses.length && firstPositions.current) {
       firstPositions.current();
       firstPositions.current = null;
@@ -417,7 +453,7 @@ export default function MapView(props: Props) {
       for (const timer of expiries) window.clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, [map, visible, props.buses, props.clockOffset]);
+  }, [map, visible, props.buses, props.clockOffset, preview]);
   useEffect(() => {
     if (!map || !user) return;
     const el = document.createElement("div");

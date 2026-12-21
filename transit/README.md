@@ -416,7 +416,7 @@ Run `node scripts/check-journeys.mjs` after both local exports. Optionally suppl
 
 ### Using directions without changing the compact tracker
 
-Open Search → Plan a trip, or select a building. Choose endpoints and Leave now, Depart at or Arrive by. Times are Eastern. The best itinerary and alternatives show each walk, boarding stop, transfer, and drop-off. Show trip on map clips the actual route variant between the chosen visits and draws walking paths separately. Tap the lower handle to return to updated details. The map preview is a snapshot of the selected path.
+Open Search → Plan a trip, or select a building. Choose endpoints and Leave now, Depart at or Arrive by. Times are Eastern. The best itinerary and alternatives show each walk, boarding stop, transfer, and drop-off. Show trip on map clips the actual route variant between the chosen visits and draws walking paths separately. Tap the lower handle to return to updated details. The map preview is a snapshot of the selected path. It shows the boarding or transfer stop and marks the change at its GTFS coordinates. Return to details for updated times.
 
 The expanded arrival board and bus details include Compare departures (Can I catch it? with location). The comparison checks upcoming boarding opportunities against the chosen origin, including a later feasible departure if the first one is tight. It never treats an unreported call as a TripShot prediction. Manual origins work without GPS. While estimates are needed, visible planners share one private /api/planning read every 15 seconds. No destination, class details or coordinates are sent there. Stale or mismatched data falls back to labeled scheduled times. The optional files and planner module stay off the normal opening path.
 

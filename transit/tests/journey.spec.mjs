@@ -138,6 +138,10 @@ test("walk, ride and walk to a building, then choose a class arrival time and pr
   await expect(page.locator(".trip-map .summary")).toContainText(
     "LX to Scott Hall",
   );
+  await expect(page.locator(".trip-map .summary")).toContainText(
+    "Board at Livingston Student Center",
+  );
+  await expect(page.locator(".trip-change")).toHaveCount(0);
   if (browserName === "chromium")
     await expect(page.locator(".trip-marker")).toHaveCount(2);
   await button(page, "Trip details").tap();
@@ -277,8 +281,10 @@ test("trip comparison uses a local fix and sends no GPS or destination to the pl
 });
 test("multi-line route shows both rides, a timed change and return from preview", async ({
   page,
+  browserName,
 }) => {
   test.skip(!hasPlanner, "Build local indexes first");
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   await destination(page, "College Hall");
   const transfer = page
@@ -287,8 +293,34 @@ test("multi-line route shows both rides, a timed change and return from preview"
     .first();
   await expect(transfer).toContainText("Change buses here");
   await expect(transfer).toContainText("min connection");
+  const stop = await transfer.locator(".trip-leg b").allTextContents();
+  const second = await transfer.locator("h2 .badge").last().innerText();
   await transfer.getByText("Show trip on map").tap();
   await expect(page.locator(".trip-map .summary")).toContainText("→");
+  await expect(page.locator(".trip-map .summary")).toContainText(
+    "Change at " + stop.at(-1),
+  );
+  if (browserName === "chromium") {
+    await expect(page.locator(".trip-change")).toHaveAttribute(
+      "aria-label",
+      "Change to " + second + " at " + stop.at(-1),
+    );
+    await expect(page.locator(".trip-change")).toBeInViewport();
+    const badge = page.locator(".trip-change span");
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    const label = await badge.boundingBox();
+    const end = await page.locator(".trip-marker").last().boundingBox();
+    expect(
+      label.x + label.width <= end.x ||
+        end.x + end.width <= label.x ||
+        label.y + label.height <= end.y ||
+        end.y + end.height <= label.y,
+    ).toBe(true);
+    const credits = await page.locator(".credits").boundingBox();
+    const sheet = await page.locator(".compact").boundingBox();
+    expect(sheet.y + sheet.height).toBeLessThanOrEqual(credits.y);
+  }
   await button(page, "Trip details").tap();
+  await expect(page.locator(".trip-change")).toHaveCount(0);
   await expect(transfer).toBeVisible();
 });

@@ -13,6 +13,7 @@ export type Preview = {
   title: string;
   detail: string;
   legs: { path: Point[]; color?: string }[];
+  change?: { point: Point; name: string; route: string; color: string };
 };
 export type Place = {
   id: string;

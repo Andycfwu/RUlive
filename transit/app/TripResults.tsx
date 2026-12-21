@@ -190,8 +190,13 @@ function RideCard({
 }) {
   const summary = planLabel(plan, now);
   const preview = useMemo(
-    () => routePreview(plan, lineNames(plan) + " to " + target.name, summary),
-    [plan, target, summary],
+    () =>
+      routePreview(
+        plan,
+        lineNames(plan) + " to " + target.name,
+        "Board at " + stops[plan.legs[0].from.stop].name,
+      ),
+    [plan, target],
   );
   return (
     <article
