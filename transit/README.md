@@ -32,7 +32,7 @@ The server reads [TripShot GTFS-RT VehiclePositions](https://rutgers.tripshot.co
 
 ## Marker motion
 
-The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape for up to 15 seconds. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. Interpolation can add up to one refresh interval of display lag. The marker stops at the latest matched position. TripShot arrival times and raw reports remain independent of this visual estimate.
+The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape. Catch-up lasts 500 ms plus 12 ms per metre of travel, capped at three seconds or the interval between fixes, whichever is shorter. Short hops finish sooner. The marker slows to a stop at the report and waits for new evidence. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. This bounds animation delay only. GPS acquisition, provider refresh and network latency still affect the age of the reported position. The marker stops at the latest matched position. TripShot arrival times and raw reports remain independent of this visual estimate.
 
 The client projects nearby reports onto the trip path, measures distance along the line, checks forward travel through turns and loop boundaries, and suppresses small position changes under four metres. Reports over 35 metres from the shape stay at their raw GPS coordinates. Long gaps over 35 seconds, changed paths and implausible jumps reset movement. These are local tuning choices. Reduced motion skips animation. A single frame loop runs while visible buses move.
 

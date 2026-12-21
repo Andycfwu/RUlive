@@ -53,3 +53,17 @@ Wait for Ready. Record the UTC observation time in the official rider UI. Enter 
 Use a string stop ID, # followed by the verified fleet label for its next visit, and the official ETA minute converted to UTC. A ride UUID without # is accepted only for a unique matching row. A matches count signals an unresolved observation. Never choose the prediction nearest the desired answer. Type quit to end early.
 
 For GPS comparison add center as [longitude, latitude] of a known stop, zoom as the official map zoom and markers as [label, x, y] triples in CSS pixels relative to that stop, positive right and down. For UI comparison use the exported align(stops, markers, zoom, latitude) with [RuLive x, RuLive y, official x, official y] pairs. Compare only settled maps with verified vehicle identities. Run npm test for the synthetic regression cases.
+
+## Marker catch-up follow-up
+
+On December 20 Eastern, a 95-second comparison read only the Ohio shared vehicle cache. Both renderers received the same reports and the deployed schedule geometry. Seven distinct snapshots yielded 26 same-pattern updates with at least 10 m displacement and gaps no longer than 35 seconds. The average report was already 4.45 seconds old at observation. The average movement between observed coordinates was 106.93 m.
+
+For each update, evaluate both motion states every 50 ms for a fixed 15-second window against the latest raw coordinate, holding the input constant within that window. Give each update equal weight. This isolates animation lag and includes the residual distance from snapping to the route. A new observation in the real app may retarget earlier.
+
+| Metric | Previous renderer | Short catch-up |
+| --- | ---: | ---: |
+| Mean animation duration | 14.27 s | 1.79 s |
+| Mean distance to received GPS over window | 51.96 m | 9.18 m |
+| Mean distance to received GPS after 3 s | 85.25 m | 2.83 m |
+
+The roughly 82% reduction applies to the window average in this sample. It does not measure ground truth, lag before receipt, or a new comparison with the official map. The marker can move faster during catch-up and then wait longer between reports. No future positions are predicted. The motion tests include a repeatable straight-road comparison with the prior 15-second linear interpolation.

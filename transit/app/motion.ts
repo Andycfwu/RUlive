@@ -83,7 +83,9 @@ export type Motion = {
 function offsetAt(m: Motion, now: number) {
   if (!m.duration) return m.to;
   const t = Math.min(1, Math.max(0, (now - m.start) / m.duration));
-  return m.from + (m.to - m.from) * t;
+  // Start moving immediately, then settle with zero velocity at the fix.
+  const progress = t + t * t * (1 - t);
+  return m.from + (m.to - m.from) * progress;
 }
 export function position(m: Motion, now: number): Point {
   return m.to < 0 ? m.report.point : pointAt(m.track, offsetAt(m, now));
@@ -116,11 +118,10 @@ export function updateMotion(
   if (elapsed > 35) return reset;
   const last = position(previous, previous.start + previous.duration);
   // Ignore small GPS drift, measured from the held target so slow motion accumulates.
-  if (distance(last, pointAt(track, target)) < 4)
-    return { ...previous, report };
+  const chord = distance(last, pointAt(track, target));
+  if (chord < 4) return { ...previous, report };
   const current = offsetAt(previous, now);
   const startOffset = track.loop ? current % track.length : current;
-  const chord = distance(last, pointAt(track, target));
   const limit = Math.min(elapsed * 35 + 20, chord * 3 + 35);
   let best = Infinity;
   let result = reset;
@@ -148,7 +149,9 @@ export function updateMotion(
         from: origin.offset,
         to: origin.offset + travel,
         start: now,
-        duration: Math.min(15000, elapsed * 1000),
+        // The report is already in the past. Spend less time on short hops,
+        // never more than one report interval or three seconds on a long one.
+        duration: Math.min(3000, elapsed * 1000, 500 + travel * 12),
       };
     }
   }
