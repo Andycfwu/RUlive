@@ -383,6 +383,7 @@ export default function Home() {
         user={user}
         onStop={chooseStop}
         buses={feed.buses}
+        clockOffset={feed.clockOffset}
         onBus={bus}
       />
       <header className="flex items-center justify-between">
@@ -663,15 +664,14 @@ export default function Home() {
                 Independent Rutgers transit prototype. Routes and stops from
                 Rutgers TripShot GTFS ({sourceDate} UTC). Lines show the most
                 common scheduled pattern. TripShot vehicle positions refresh
-                about every 15 seconds. Movement along the route is estimated
-                between the last two reports and can lag behind the bus. OFF
-                means the feed is unavailable. NO GPS means no fresh positions
-                match the displayed routes. Arrival predictions come from
-                TripShot trip updates and can change. Due means under a minute.
-                Use TripShot for travel. Location stays on this device. Campus
-                is estimated from nearby stops. Distances are straight-line
-                estimates. Use the location arrow to turn automatic detection on
-                or off.
+                about every 15 seconds. Map movement is estimated and may extend
+                up to 45 metres past the latest report. OFF means the feed is
+                unavailable. NO GPS means no fresh positions match the displayed
+                routes. Arrival predictions come from TripShot trip updates and
+                can change. Due means under a minute. Use TripShot for travel.
+                Location stays on this device. Campus is estimated from nearby
+                stops. Distances are straight-line estimates. Use the location
+                arrow to turn automatic detection on or off.
               </p>
             )}
             <a

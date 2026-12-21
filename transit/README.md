@@ -32,9 +32,18 @@ The server reads [TripShot GTFS-RT VehiclePositions](https://rutgers.tripshot.co
 
 ## Marker motion
 
-The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape. Catch-up lasts 500 ms plus 12 ms per metre of travel, capped at three seconds or the interval between fixes, whichever is shorter. Short hops finish sooner. The marker slows to a stop at the report and waits for new evidence. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. This bounds animation delay only. GPS acquisition, provider refresh and network latency still affect the age of the reported position. The marker stops at the latest matched position. TripShot arrival times and raw reports remain independent of this visual estimate.
+The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape. Catch-up lasts 500 ms plus 12 ms per metre of travel, capped at three seconds or the interval between fixes, whichever is shorter. Short hops finish sooner. The marker slows at the report. It waits there unless the following checks allow a brief estimate. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. This bounds animation delay only. GPS acquisition, provider refresh and network latency still affect the age of the reported position. TripShot arrival times and raw reports remain independent of this visual estimate.
 
 The client projects nearby reports onto the trip path, measures distance along the line, checks forward travel through turns and loop boundaries, and suppresses small position changes under four metres. Reports over 35 metres from the shape stay at their raw GPS coordinates. Long gaps over 35 seconds, changed paths and implausible jumps reset movement. These are local tuning choices. Reduced motion skips animation. A single frame loop runs while visible buses move.
+
+### Conservative movement estimates
+
+Only the map can move beyond a GPS fix. The feed, vehicle detail timestamp, Redis entries and arrival predictions keep the original data. The screen uses the feed clock plus monotonic elapsed time. No new network requests or timers for polling are needed.
+
+- Require three consecutive reliable fixes on the same vehicle, route, pattern and path. Reports must be at most 10 seconds old when processed, 5–22 seconds apart, within 15 m of the path and free of competing matches more than 25 route metres apart.
+- Use 75% of the lower of two observed forward speeds. Both must be 2.5–22 m/s and within a factor of two. Measure from confirmed offsets only. Repeated timestamps cannot extend the estimate.
+- Follow the trip shape for at most 45 m or six seconds beyond catch-up. Stop advancing by report age 15 seconds. Cap the distance at the end of the shape and at the nearest pattern stop's straight-line distance minus 25 m. This can also suppress movement after leaving a stop. Skip estimates under four metres.
+- The next GPS fix overrides the estimate. A bus that stops early can briefly appear ahead of its true location. Correct small overshoots along the path in half a second. If no update arrives, return to the matched fix at report age 25 seconds. The existing 90-second removal rule still applies. Reduced motion displays only confirmed positions.
 
 ## Feed status
 

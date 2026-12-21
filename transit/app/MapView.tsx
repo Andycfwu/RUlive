@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
 import { distance } from "./network";
-import { updateMotion, position, type Motion } from "./motion";
+import { endTime, updateMotion, position, type Motion } from "./motion";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
 const boundsCache = new Map<number, LngLatBounds>();
@@ -19,6 +19,7 @@ function routeBounds(index: number) {
 }
 type Props = {
   buses: Vehicle[];
+  clockOffset: number;
   dark: boolean;
   visible: Route[];
   stop: number;
@@ -247,6 +248,7 @@ export default function MapView(props: Props) {
     const active = new Set<string>();
     const now = performance.now();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const expiries: number[] = [];
     const moving = new Set<{ marker: Marker; motion: Motion }>();
     for (const bus of props.buses) {
       const route = visible.find((r) => r.id === bus.route);
@@ -259,6 +261,12 @@ export default function MapView(props: Props) {
         bus,
         pathFor(shape.path),
         now,
+        reduced.matches || !route.patterns[bus.pattern]
+          ? undefined
+          : {
+              age: props.clockOffset + now / 1000 - bus.time,
+              stops: shape.ids.map((i) => stops[i].point),
+            },
       );
       let marker = previous?.marker;
       if (!marker) {
@@ -279,6 +287,18 @@ export default function MapView(props: Props) {
       const entry = { marker, motion };
       fleet.current.set(bus.id, entry);
       moving.add(entry);
+      if (motion.prediction && motion.prediction.expires > now) {
+        // Wake once if no replacement arrives. Never run frames while idle.
+        const pin = marker;
+        expiries.push(
+          window.setTimeout(
+            () => {
+              pin.setLngLat(position(motion, Infinity));
+            },
+            Math.ceil(motion.prediction.expires - now),
+          ),
+        );
+      }
       const el = marker.getElement();
       el.lastChild!.textContent = route.id;
       el.title = route.id + " bus " + (bus.label ?? "");
@@ -297,15 +317,26 @@ export default function MapView(props: Props) {
     function draw(time: number) {
       for (const entry of moving) {
         const { marker, motion } = entry;
-        const done = reduced.matches || time >= motion.start + motion.duration;
-        marker.setLngLat(position(motion, done ? Infinity : time));
+        const done = reduced.matches || time >= endTime(motion);
+        marker.setLngLat(position(motion, reduced.matches ? Infinity : time));
         if (done) moving.delete(entry);
       }
       if (moving.size) frame = requestAnimationFrame(draw);
     }
     draw(now);
-    return () => cancelAnimationFrame(frame);
-  }, [map, visible, props.buses]);
+    function preferenceChanged() {
+      if (!reduced.matches) return;
+      cancelAnimationFrame(frame);
+      for (const { marker, motion } of fleet.current.values())
+        marker.setLngLat(position(motion, Infinity));
+    }
+    reduced.addEventListener("change", preferenceChanged);
+    return () => {
+      reduced.removeEventListener("change", preferenceChanged);
+      for (const timer of expiries) window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
+  }, [map, visible, props.buses, props.clockOffset]);
   useEffect(() => {
     if (!map || !user) return;
     const el = document.createElement("div");

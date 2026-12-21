@@ -138,3 +138,32 @@ test("arrival patches refresh the board and a missing base triggers recovery", a
   await expect.poll(() => calls.length).toBe(2);
   expect(await page.evaluate(() => window.sources[0].closed)).toBe(true);
 });
+
+test("a consistent LX stream advances past the fix without polling and reduced motion returns to GPS", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Requires WebGL");
+  const calls = await setup(page);
+  const report = (time, point) => ({
+    now: time,
+    timestamp: time,
+    buses: [{ id: "lx", label: "probe", pattern: 0, route: "LX", time, point }],
+  });
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: report(1000, [-74.43271, 40.52147]),
+  });
+  const marker = page.getByLabel("LX bus probe");
+  await expect(marker).toBeVisible();
+  await emit(page, "buses", report(1015, [-74.43337, 40.51999]));
+  await page.waitForTimeout(3300);
+  await emit(page, "buses", report(1030, [-74.43489, 40.5193]));
+  await page.waitForTimeout(3300);
+  const x = () => marker.evaluate((el) => el.getBoundingClientRect().x);
+  const fix = await x();
+  await expect.poll(x, { timeout: 6500 }).toBeLessThan(fix - 1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(x).toBeGreaterThan(fix - 0.5);
+  expect(calls).toEqual([]);
+});

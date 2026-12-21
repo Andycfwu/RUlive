@@ -207,7 +207,14 @@ export function useRealtime(stop: string) {
       eta.reset(false);
     };
   }, [stop]);
-  return { feed: { status: gps.status, buses: gps.rows }, arrivals };
+  return {
+    feed: {
+      status: gps.status,
+      buses: gps.rows,
+      clockOffset: gps.now - gps.sampledAt / 1000,
+    },
+    arrivals,
+  };
 }
 // The feed expires independently of the UI. A countdown only needs a render
 // when a displayed minute changes or a Due prediction leaves the board.

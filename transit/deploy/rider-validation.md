@@ -111,3 +111,18 @@ The table gives distances to the official marker in metres. Each row uses a cons
 The largest gaps appeared when RuLive's latest reports were 18 seconds old and the official markers had advanced. Between 10:25:17 and 10:25:22 one gap dropped from about 200 m to 37 m after a fresh update. Both renderers had nearly converged to the same old fix before that update. Shorter animation cannot recover movement that has yet to reach the client.
 
 This check measures map disagreement in metres. It does not establish time lag in seconds, physical location accuracy, native iOS behavior or weekday performance. The earlier 82% result measures distance to RuLive's own received GPS fix, a different benchmark. Repeat with weekday routes before generalizing.
+
+## Bounded forward estimates
+
+On December 20 Eastern we compared the previous catch-up renderer with a short, route-constrained estimate. A temporary local observer read the existing Ohio SSE stream in memory using the deployed schedule. The collector was unchanged. Neither renderer saw the subsequent fix before forming its estimate.
+
+For each new vehicle timestamp, compare the previous two motion states at the new GPS acquisition time with the newly reported raw coordinate. Both states use the same GPS input and receipt time. Score only the same vehicle, route and pattern, with a positive interval up to 22 seconds, a previous projection, and a new acquisition after receipt of the prior report. The mean errors below cover only scored estimates. The other updates include stationary buses, warm-up and suppressed estimates.
+
+| Weekend check | Candidate updates | Scored estimates | Closer to following fix | Previous mean error | Projected mean error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial tuning, 185 seconds | 84 | 35 | 34 | 171.79 m | 137.53 m |
+| Final version, 95 seconds | 42 | 4 | 4 | 154.79 m | 119.36 m |
+
+The early run preceded the stale-estimate reset and a floating-point tolerance change. One estimate increased error by about 29 m. The observation windows overlap, so do not pool the samples. Only four estimates qualified in the final window. These are next-fix comparisons, not an independent measurement of ground truth, time lag or parity with the official map. Physical stops, slowdowns and detours between reports can cause overshoot. Repeat on weekday service before generalizing.
+
+The controlled LX browser test uses fixture updates and checks that movement continues beyond catch-up without fallback requests and that reduced motion immediately restores the matched GPS point. The motion tests cover stop clearance, turns, route ends, stale reports, ambiguous matches and corrections. See [movement estimates](../README.md#conservative-movement-estimates) for limits.
