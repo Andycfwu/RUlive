@@ -67,3 +67,47 @@ For each update, evaluate both motion states every 50 ms for a fixed 15-second w
 | Mean distance to received GPS after 3 s | 85.25 m | 2.83 m |
 
 The roughly 82% reduction applies to the window average in this sample. It does not measure ground truth, lag before receipt, or a new comparison with the official map. The marker can move faster during catch-up and then wait longer between reports. No future positions are predicted. The motion tests include a repeatable straight-road comparison with the prior 15-second linear interpolation.
+
+## Official map recheck after the motion change
+
+On Sunday, December 20, 2026 from 10:24 to 10:25 PM Eastern, we compared the deployed Ohio web client at `4b14ea9` with the [Rutgers TripShot web app](https://rutgers.tripshot.com/). We checked vehicle numbers in the official map popups. All seven vehicles were present on their respective routes. The tracker showed only Weekend 1 and Weekend 2. The eight paired map views produced 28 marker comparisons. Repeated readings of a bus are correlated.
+
+### What riders saw
+
+| Marker separation | Earlier web check | After deployment |
+| --- | ---: | ---: |
+| Paired marker readings | 14 | 28 |
+| Median | 48 m | 37 m |
+| Largest | 208 m | 209 m |
+
+The observed median fell by 11 m (about 23%). The largest gap was effectively unchanged. This comparison spans different times and traffic conditions. At this zoom the median difference is under one map pixel, so the percentage alone is weak evidence of improvement.
+
+### Comparing the two renderers at the same time
+
+To isolate the effect of motion, a separate in-memory check passed each Ohio SSE vehicle update to both versions of [the motion code](../app/motion.ts), using the same receipt time and trip geometry. The baseline was verified against `8889b77` and the new version against `4b14ea9`. These are computed positions for both versions, separate from the directly observed browser positions above. No second TripShot collector ran.
+
+At each official map observation, use the most recent preceding SSE state, evaluate each renderer at that instant, and project each result with offset() at zoom 13. Fit each set of fixed stops to the official map with align() as described above. Use the schedule coordinates for the models and actual rendered stop centers for the deployed UI. Match fleet labels before calculating separation. All anchor residuals were below 0.7 CSS pixels. TripShot icon centers and the RuLive bottom pin anchor are estimates. The source does not give an exact time for each official marker.
+
+| Sample | Previous mean | Updated mean | Reduction |
+| --- | ---: | ---: | ---: |
+| All 28 readings | 102.8 m | 60.8 m | 41% |
+| 20 readings with at least 10 m movement between GPS fixes | 129.4 m | 70.5 m | 45% |
+
+For moving buses the modeled median fell from 125.5 m to 41.5 m. Two Weekend 2 vehicles remained stationary between fixes and account for the other eight observations. The new model and the deployed map had similar mean separation across all readings (60.8 m and 60.9 m). Distances are estimates rounded to metres before aggregation.
+
+The table gives distances to the official marker in metres. Each row uses a consistent vehicle order across all three columns. Times are Eastern. Age is the rounded age of the RuLive vehicle reports, not the age of the TripShot screen.
+
+| Time | Weekend route | Age | Deployed UI | Previous model | Updated model |
+| --- | ---: | ---: | --- | --- | --- |
+| 10:24:23 | 1 | 10 s | 41, 35, 23 | 86, 146, 55 | 36, 32, 25 |
+| 10:24:31 | 1 | 18 s | 117, 209, 38 | 113, 207, 40 | 113, 207, 40 |
+| 10:24:39 | 1 | 8 s | 64, 92, 42 | 173, 297, 53 | 59, 90, 45 |
+| 10:24:51 | 1 | 7 s | 31, 27, 16 | 101, 173, 37 | 27, 22, 18 |
+| 10:24:58 | 2 | 15 s | 34, 57, 37, 112 | 35, 75, 38, 129 | 35, 58, 38, 113 |
+| 10:25:07 | 2 | 8 s | 34, 40, 37, 40 | 35, 105, 38, 158 | 35, 41, 38, 42 |
+| 10:25:17 | 2 | 18 s | 34, 164, 37, 200 | 35, 166, 38, 204 | 35, 165, 38, 202 |
+| 10:25:22 | 2 | 8 s | 34, 35, 37, 37 | 35, 122, 38, 147 | 35, 36, 38, 39 |
+
+The largest gaps appeared when RuLive's latest reports were 18 seconds old and the official markers had advanced. Between 10:25:17 and 10:25:22 one gap dropped from about 200 m to 37 m after a fresh update. Both renderers had nearly converged to the same old fix before that update. Shorter animation cannot recover movement that has yet to reach the client.
+
+This check measures map disagreement in metres. It does not establish time lag in seconds, physical location accuracy, native iOS behavior or weekday performance. The earlier 82% result measures distance to RuLive's own received GPS fix, a different benchmark. Repeat with weekday routes before generalizing.
