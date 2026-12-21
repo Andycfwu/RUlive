@@ -366,3 +366,21 @@ The December 20 extract produced the following shortest paths between sample nod
 | Cook | Lipman Hall to Biel Road | 457 m | 5 min 39 s |
 
 check_routes.py checks both objectives in both directions, validates edge sequences and totals, and compares solver results. For each objective, 74 of 132 ordered pairs were connected among 12 baseline nodes. The 58 unreachable pairs include trips across disconnected Cook and Rodkin components. Loading the review graph with default settings gave the same results. With the inferred approaches enabled and the Red Oak approach added, all 156 ordered pairs were connected, including 82 that relied on inferred geometry. These samples exercise known gaps and do not measure overall campus coverage.
+
+## Walking performance and validation (3D.6E)
+
+Run from transit in a fresh process. The benchmark alternates solver order on the five 3D.6D paths and their reverses. It validates costs before aggregating. The multi-target pass queries the other nine nodes, including disconnected destinations.
+
+```sh
+uv run --python 3.11 python tools/walking/benchmark.py .preview/walk/graph.json --repeats 20
+```
+
+Local Apple M2, Python 3.11.18, December 20 New Jersey time. The 3,104,132-byte graph took 47.60 ms to load and validate, then 40.58 ms to index. Peak RSS for the whole process was 66.45 MiB. These figures describe the offline reference implementation.
+
+| Query | Runs | Median | p95 |
+| --- | ---: | ---: | ---: |
+| A* single destination | 200 | 0.090 ms | 0.349 ms |
+| Dijkstra single destination | 200 | 0.500 ms | 0.931 ms |
+| Dijkstra nine destinations | 200 | 20.189 ms | 36.765 ms |
+
+Recomputing the same five geometries with WGS84 latitude-dependent metre scales instead of the graph's spherical approximation changed each length by at most 0.94 m. This checks numerical agreement only. The routes and speeds still need physical validation. For a measured walk, record the matching graph endpoint IDs, independently measured distance and elapsed time including waits in a private CSV with header `from,to,metres,seconds`. Add `--observations .preview/walk/measured.csv` to the command. The report gives signed bias (estimate minus observation) and absolute errors, or null when no field data is supplied. No location history is required.
