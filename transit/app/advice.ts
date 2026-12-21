@@ -63,5 +63,9 @@ export function useAdvice(
                     )
                   ? "Includes TripShot predictions"
                   : "Scheduled times";
-  return { plan, status };
+  return {
+    plan,
+    status:
+      plan && paths?.nearbyGap ? status + " · No direct walk mapped" : status,
+  };
 }

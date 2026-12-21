@@ -1,4 +1,10 @@
-import type { Anchor, Fix, Walk, WalkRouter } from "./walking.ts";
+import {
+  separation,
+  type Anchor,
+  type Fix,
+  type Walk,
+  type WalkRouter,
+} from "./walking.ts";
 import type { Run, Call, Service } from "./timetable.ts";
 
 export const boardingBuffer = 60,
@@ -12,6 +18,7 @@ export type Connections = {
   inbound: Access;
   outbound: Access;
   direct?: Approach;
+  nearbyGap?: boolean;
 };
 export type Leg = { run: Run; from: Call; to: Call };
 export type Plan = {
@@ -96,7 +103,14 @@ export function connect(
   };
   const inbound = search(origin, false),
     outbound = target ? search(target, true) : new Map<number, Approach>();
-  return { inbound, outbound, direct };
+  // A long ride between nearby campuses can reflect a break in the map.
+  // Use proximity only to explain coverage, never to invent a walk or ETA.
+  const nearbyGap =
+    !direct &&
+    !!origin.anchor &&
+    !!goal &&
+    separation(origin.anchor.point, goal.point) <= 1000;
+  return { inbound, outbound, direct, nearbyGap };
 }
 
 function canExit(run: Run, from: Call, to: Call) {

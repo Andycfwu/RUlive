@@ -324,3 +324,35 @@ test("multi-line route shows both rides, a timed change and return from preview"
   await expect(page.locator(".trip-change")).toHaveCount(0);
   await expect(transfer).toBeVisible();
 });
+
+test("flag missing nearby walks and distinguish separate trips on a single line", async ({
+  page,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  await page.goto("/");
+  await destination(page, "Cook Student Center");
+  const choose = async (which, query) => {
+    await page.locator(".endpoint").nth(which).tap();
+    await page.getByPlaceholder("Stop, building or campus").fill(query);
+    await page
+      .locator(".journey .row")
+      .filter({ hasText: query })
+      .first()
+      .tap();
+  };
+  await choose(0, "Douglass Student Center");
+  await expect(page.locator(".trip-results")).toContainText(
+    "A shorter walk may exist",
+  );
+  await expect(button(page, "Show walking route")).toHaveCount(0);
+  await expect(page.locator(".ride-card").first()).toBeVisible();
+  await choose(0, "Scott Hall");
+  await choose(1, "Douglass Student Center");
+  await expect(page.locator(".trip-results")).not.toContainText(
+    "A shorter walk may exist",
+  );
+  await expect(page.locator(".ride-card").first()).toContainText(
+    "Separate F trip",
+  );
+  await expect(button(page, "Show walking route")).toBeVisible();
+});

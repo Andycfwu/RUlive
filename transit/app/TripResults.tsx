@@ -126,8 +126,11 @@ function RideLeg({ leg, previous }: { leg: Leg; previous?: Leg }) {
       <div>
         {previous && (
           <small className="block">
-            Change buses here ·{" "}
-            {Math.floor((from.board - previous.to.arrival) / 60)} min connection
+            {previous.run.route === run.route
+              ? "Separate " + run.route + " trip · Confirm with the driver"
+              : "Change buses here"}{" "}
+            · {Math.floor((from.board - previous.to.arrival) / 60)} min
+            connection
           </small>
         )}
         <b>{stop.name}</b>
@@ -449,6 +452,12 @@ export function TripResults({
   return (
     <div className="trip-results">
       <h3>{arriveBy ? "Latest start" : "Earliest arrival"}</h3>
+      {paths.nearbyGap && (
+        <small className="trip-note">
+          These places are close, but the map has no continuous walking route
+          between them. A shorter walk may exist.
+        </small>
+      )}
       {walk === best && showWalk}
       {rides.map((plan, i) => (
         <div

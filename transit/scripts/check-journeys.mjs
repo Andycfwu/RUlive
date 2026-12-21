@@ -131,3 +131,53 @@ for (const { counts, service, campuses, timings } of profiles) {
     p95ms: timings[Math.floor(timings.length * 0.95)].toFixed(2),
   });
 }
+
+// Exercise an actual building on each campus in both time modes. The
+// timetable can legitimately lack service, so check feasibility agreement
+// and direction of every path separately from the number of matches.
+const landmarks = [
+  "Rutgers Business School",
+  "Busch Student Center",
+  "Scott Hall",
+  "Douglass Student Center",
+  "Cook Student Center",
+].map((name, campus) => {
+  const anchor = router.data.buildings.find(
+    (b) => b.name === name && b.campus === campus,
+  );
+  assert.ok(anchor, "Missing landmark " + name);
+  return { anchor };
+});
+let checked = 0,
+  matched = 0;
+for (const origin of landmarks)
+  for (const target of landmarks) {
+    if (origin === target) continue;
+    const paths = connect(router, platforms, origin, target);
+    for (const { start, end, service } of profiles) {
+      const depart = journeys(service, paths, start, end).best;
+      const arrive = journeys(service, paths, start, end, true).best;
+      checked++;
+      assert.equal(!!depart, !!arrive);
+      if (!depart) continue;
+      matched++;
+      assert.ok(depart.arrive <= arrive.arrive && depart.leave <= arrive.leave);
+      for (const plan of [depart, arrive]) {
+        assert.ok(plan.leave >= start && plan.arrive <= end);
+        const first = plan.before.walk;
+        const last = plan.legs.length ? plan.after.walk : first;
+        assert.ok(first && last);
+        const a = first.alternateStart
+          ? origin.anchor.alternate
+          : origin.anchor;
+        const b = last.alternateEnd ? target.anchor.alternate : target.anchor;
+        assert.deepEqual(first.points[0], router.data.points[a.node]);
+        assert.deepEqual(last.points.at(-1), router.data.points[b.node]);
+      }
+    }
+  }
+console.log({
+  landmarkPairs: checked,
+  feasiblePairs: matched,
+  landmarkQueries: 2 * checked,
+});
