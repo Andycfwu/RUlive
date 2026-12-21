@@ -334,3 +334,35 @@ Seven inferred footways add 39 segments totaling about 549 m to the separate rev
 - Lipman Hall and Biel Road, H9B4_SE and I9A1_SW. Follow the outer sidewalk around the Lipman bend to the mapped crossing at node 13670515953. This joins the existing Cook network.
 
 The number of schedule points within 25 m of the largest component rises from 22 to 26. Rodkin, Red Oak Lane, Lipman Hall and Biel Road now measure 2.0, 3.8, 7.0 and 5.6 m respectively. This measures map connectivity only. Keep inferred paths out of rider directions pending review.
+
+## Offline walking routes (3D.6D)
+
+Use the local files from 3D.6B and 3D.6C. The router takes **walking graph node IDs**. It does not pick an entrance, snap GPS coordinates, or attach a GTFS stop to a curb. Examples use pedestrian nodes near Livingston Plaza, the Student Center and the Quads.
+
+```sh
+d=.preview/walk
+uv run --python 3.11 python tools/walking/routing.py "$d/graph.json" 5708511626 4728705479
+uv run --python 3.11 python tools/walking/routing.py "$d/graph.json" 5708511626 4728705479 2581973632 --algorithm dijkstra --optimize time
+uv run --python 3.11 python tools/walking/check_routes.py "$d"
+uv run --python 3.11 python -m unittest discover -s tools/walking
+```
+
+Reuse Router for repeated queries on one graph and speed profile. A* targets one destination. Dijkstra resolves multiple destinations from one origin in a single search. Both respect edge direction and return ordered nodes, traversed way IDs, WGS84 [longitude, latitude] coordinates, metres, estimated seconds and flags for steps and inferred links. A known disconnected destination returns null. Unknown or excluded endpoints cause an error. Even on review.json inferred edges are disabled unless explicitly enabled with --allow-inferred. Keep this option for offline research.
+
+The default objective minimizes distance and breaks ties by time. The time objective reverses those priorities. Costs use integer millimetres and travel times rounded up to milliseconds per segment. A* scales straight-line separation by the smallest observed ratio of segment length to projected span, then divides by the maximum profile speed for the time objective. This keeps the heuristic conservative even on short edges with rounded lengths.
+
+Default assumptions are 1.35 m/s walking and 0.75 m/s on mapped steps, adjustable with --speed and --stairs. These are uncalibrated estimates. They exclude crossing waits, grade, congestion, weather and movement beyond the selected nodes. Neither mode establishes accessibility or physical walking times.
+
+### Five-campus check
+
+The December 20 extract produced the following shortest paths between sample nodes near each landmark. These examples use only the baseline network.
+
+| Campus | Sample path | Distance | Estimated walk |
+| --- | --- | ---: | ---: |
+| Livingston | Plaza to Student Center | 206 m | 2 min 33 s |
+| Busch | Student Center to Science Building | 694 m | 8 min 34 s |
+| College Avenue | Student Center to The Yard | 526 m | 6 min 30 s |
+| Douglass | College Hall to Gibbons | 820 m | 10 min 7 s |
+| Cook | Lipman Hall to Biel Road | 457 m | 5 min 39 s |
+
+check_routes.py checks both objectives in both directions, validates edge sequences and totals, and compares solver results. For each objective, 74 of 132 ordered pairs were connected among 12 baseline nodes. The 58 unreachable pairs include trips across disconnected Cook and Rodkin components. Loading the review graph with default settings gave the same results. With the inferred approaches enabled and the Red Oak approach added, all 156 ordered pairs were connected, including 82 that relied on inferred geometry. These samples exercise known gaps and do not measure overall campus coverage.
