@@ -3,7 +3,12 @@ import type { Point } from "../core/contracts";
 import type { Anchor, Building, Fix, Walk, WalkRouter } from "../core/walking";
 import { campuses, stopArea, stops } from "./network";
 
-export type Request = { from: string; to: string };
+export type Request = {
+  from: string;
+  to: string;
+  catchAt?: { stop: number; route?: string };
+  timing?: { mode: "depart" | "arrive"; date: string; time: string };
+};
 export type Preview = {
   title: string;
   detail: string;

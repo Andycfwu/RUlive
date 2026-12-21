@@ -226,6 +226,14 @@ export default function Home() {
     setRequest({ from, to });
     open("journey");
   }
+  function compareDepartures() {
+    setRequest({
+      from: user ? "here" : "s:" + stops[stop].id,
+      to: "",
+      catchAt: { stop, route: route?.id },
+    });
+    open("journey");
+  }
   function lock(value: boolean, id = stop) {
     setPin(value);
     try {
@@ -643,6 +651,12 @@ export default function Home() {
           </>
         )}
         {panel === "board" && !synthetic && (
+          <button className="trip-action" onClick={compareDepartures}>
+            <BusFront /> {user ? "Can I catch it?" : "Compare departures"}{" "}
+            <ChevronRight />
+          </button>
+        )}
+        {panel === "board" && !synthetic && (
           <button
             className="trip-action"
             onClick={() => directions(user ? "s:" + stops[stop].id : "")}
@@ -841,6 +855,12 @@ export default function Home() {
                     " · Map movement estimated"
                   : "Position no longer available on this route"}
               </p>
+            )}
+            {!synthetic && (
+              <button className="trip-action" onClick={compareDepartures}>
+                <BusFront /> {user ? "Can I catch it?" : "Compare departures"}{" "}
+                <ChevronRight />
+              </button>
             )}
             <h3>Route stops</h3>
             {(

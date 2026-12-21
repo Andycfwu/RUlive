@@ -607,3 +607,131 @@ h3 {
   background: #1553aa;
   box-shadow: 0 1px 5px #0005;
 }
+.time-mode,
+.time-entry,
+.trip-leg,
+.catch-row,
+.walk-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.time-mode {
+  background: var(--soft);
+  padding: 3px;
+  gap: 3px;
+  border-radius: 13px;
+}
+.time-mode button {
+  flex: 1;
+  font-size: 14px;
+  min-height: 39px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.time-mode button[aria-pressed="true"] {
+  background: var(--bg);
+  box-shadow: 0 1px 4px #0002;
+}
+.time-entry {
+  margin-top: 9px;
+}
+.time-entry input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--soft);
+  font-size: 16px;
+}
+.trip-note {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.trip-changes {
+  margin: 12px 0;
+  padding: 10px;
+  border-left: 3px solid #d09229;
+  background: var(--soft);
+  border-radius: 0 10px 10px 0;
+}
+.ride-card {
+  margin-bottom: 14px;
+}
+.ride-card h2 {
+  margin: 8px 0 4px;
+  font-size: 18px;
+}
+.ride-card h2 small {
+  font-size: 13px;
+}
+.trip-leg {
+  margin: 12px 0;
+  align-items: flex-start;
+  line-height: 1.35;
+  font-size: 15px;
+}
+.trip-leg > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trip-leg > svg {
+  margin: 2px 7px;
+}
+.trip-leg span.block {
+  margin-top: 5px;
+}
+.ride-card .map-button {
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  min-height: 44px;
+  font-size: 15px;
+  background: var(--soft);
+  margin-top: 10px;
+}
+.trip-clock {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.walk-list {
+  font-size: 14px;
+}
+.walk-list summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.walk-list li,
+.catch-row {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.walk-list li small {
+  white-space: nowrap;
+}
+.catch-row {
+  font-size: 15px;
+}
+.catch-row > span {
+  font-size: 14px;
+  font-weight: 650;
+}
+.catch-ok {
+  color: #087049;
+}
+.catch-tight {
+  color: #a55403;
+}
+[data-dark="true"] .catch-ok {
+  color: #81dab0;
+}
+[data-dark="true"] .catch-tight {
+  color: #ffbf75;
+}

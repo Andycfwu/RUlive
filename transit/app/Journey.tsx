@@ -3,8 +3,6 @@ import { useMemo, useState } from "react";
 import {
   ArrowUpDown,
   ChevronRight,
-  Footprints,
-  Map as MapIcon,
   MapPin,
   Navigation,
   Search,
@@ -13,12 +11,17 @@ import type { Fix, WalkRouter } from "../core/walking";
 import {
   originFor,
   searchPlaces,
-  walkDetails,
-  walkingTime,
   type Place,
   type Preview,
   type Request,
 } from "./places";
+
+import { connect, horizon } from "../core/journey";
+import { dateText, eastern } from "../core/campusTime";
+import { usePlanner } from "./usePlanner";
+import { interval, timing } from "./itinerary";
+import { stops } from "./network";
+import { CatchResults, TripResults, Disruptions } from "./TripResults";
 
 type Props = {
   request: Request;
@@ -41,21 +44,20 @@ export default function Journey({
   onMap,
 }: Props) {
   const [edit, setEdit] = useState<"from" | "to" | null>(
-    request.to ? null : "to",
+    request.to || request.catchAt ? null : "to",
   );
   const [query, setQuery] = useState("");
   const place = (id: string) => items.find((p) => p.id === id);
   const target = place(request.to);
-  const start = originFor(request, items, fix);
   const origin = place(request.from);
-  const walk = useMemo(() => {
-    if (!router || !start || !target?.anchor) return;
-    return router.paths(start, [target.anchor]).get(target.anchor.node);
-  }, [router, start, target]);
   function choose(id: string) {
     if (!edit) return;
-    onChange({ ...request, [edit]: id });
-    setEdit(edit === "from" && !request.to ? "to" : null);
+    onChange({
+      ...request,
+      [edit]: id,
+      catchAt: edit === "to" ? undefined : request.catchAt,
+    });
+    setEdit(edit === "from" && !request.to && !request.catchAt ? "to" : null);
     setQuery("");
   }
   const results = edit ? searchPlaces(items, query) : [];
@@ -63,7 +65,7 @@ export default function Journey({
     id === "here" ? "My location" : (place(id)?.name ?? "Choose a place");
   const heading = (
     <>
-      <h1>Directions</h1>
+      <h1>{request.catchAt ? "Can I catch it?" : "Directions"}</h1>
       <div className="endpoints">
         {(["from", "to"] as const).map((k) => (
           <button
@@ -78,7 +80,9 @@ export default function Journey({
             {k === "from" ? <Navigation size={17} /> : <MapPin size={17} />}
             <span className="truncate">
               <small>{k === "from" ? "From" : "To"}</small>
-              {label(request[k])}
+              {request.catchAt && k === "to"
+                ? "Choose final destination"
+                : label(request[k])}
             </span>
           </button>
         ))}
@@ -149,59 +153,169 @@ export default function Journey({
       ) : request.from === request.to ? (
         <p>Choose two different places.</p>
       ) : (
-        target &&
-        router && (
-          <section aria-label="Walking directions">
-            {walk ? (
-              <>
-                <h2>
-                  <Footprints size={20} />
-                  Walk · {walkingTime(walk.seconds)}
-                  <small>{walkDetails(walk)}</small>
-                </h2>
-                {walk.points.length > 1 ? (
-                  <button
-                    className="row"
-                    onClick={() =>
-                      onMap({
-                        title: "Walk to " + target.name,
-                        detail:
-                          walkingTime(walk.seconds) + " · " + walkDetails(walk),
-                        legs: [{ path: walk.points }],
-                      })
-                    }
-                  >
-                    <MapIcon />
-                    <span>Show walking route</span>
-                    <ChevronRight />
-                  </button>
-                ) : (
-                  <p>Both places use the same path point.</p>
-                )}
-                <p>
-                  Estimated on mapped paths.{" "}
-                  {walk.startGap > 0 && "Start gap ~" + walk.startGap + " m. "}
-                  {walk.endGap > 0 && "End gap ~" + walk.endGap + " m. "}
-                  {(target.building && !target.building.entrance) ||
-                  (origin?.building && !origin.building.entrance)
-                    ? "Building access is approximate. "
-                    : ""}
-                  {target.stop !== undefined || origin?.stop !== undefined
-                    ? "Check the boarding side. "
-                    : ""}
-                  Allow time for crossings.
-                </p>
-              </>
-            ) : (
-              <p role="status">
-                {request.from === "here"
-                  ? "No mapped walk from this location. Try a nearby stop or a more precise GPS fix."
-                  : "No connected walking path for these places."}
-              </p>
-            )}
-          </section>
+        (target || request.catchAt) &&
+        (origin || request.from === "here") &&
+        (router || failed) && (
+          <Options
+            {...{
+              request,
+              items,
+              router,
+              fix,
+              onMap,
+              onChange,
+              target,
+              origin,
+            }}
+          />
         )
       )}
     </div>
+  );
+}
+function Options({
+  request,
+  items,
+  router,
+  fix,
+  onChange,
+  onMap,
+  target,
+  origin,
+}: Omit<Props, "failed" | "retry"> & { target?: Place; origin?: Place }) {
+  const { now, feed, table, failed, retry } = usePlanner(true);
+  const { catchAt, timing: when } = request;
+  const range = interval(now, when);
+  const anchor = originFor(request, items, fix);
+  const paths = useMemo(
+    () =>
+      connect(
+        router,
+        stops.map((s) => router?.platform(s)),
+        { stop: origin?.stop, anchor },
+        target,
+      ),
+    [router, origin, anchor, target],
+  );
+  const service = useMemo(
+    () =>
+      table && range
+        ? table.service(range.start, range.end, now, feed)
+        : { runs: [], changes: [], fresh: false, covered: false },
+    [table, range?.start, range?.end, now, feed],
+  );
+  const changes = service.changes.filter(
+    (n) =>
+      (!catchAt?.route || n.route === catchAt.route) &&
+      (n.stops.some((i) => paths.inbound.has(i) || paths.outbound.has(i)) ||
+        n.stops.includes(catchAt?.stop ?? -1)),
+  );
+  return (
+    <>
+      {!catchAt && (
+        <div className="when">
+          <div className="time-mode">
+            {(["now", "depart", "arrive"] as const).map((mode, i) => (
+              <button
+                key={mode}
+                aria-pressed={mode === (when?.mode ?? "now")}
+                onClick={() =>
+                  onChange({
+                    ...request,
+                    timing:
+                      mode === "now"
+                        ? undefined
+                        : when
+                          ? { ...when, mode }
+                          : timing(
+                              now + (mode === "arrive" ? 3600 : 600),
+                              mode,
+                            ),
+                  })
+                }
+              >
+                {["Leave now", "Depart at", "Arrive by"][i]}
+              </button>
+            ))}
+          </div>
+          {when && (
+            <div className="time-entry">
+              <input
+                type="date"
+                aria-label="Trip date in New Jersey"
+                value={when.date}
+                min={dateText(eastern(now).day)}
+                onChange={(e) =>
+                  onChange({
+                    ...request,
+                    timing: { ...when, date: e.currentTarget.value },
+                  })
+                }
+              />
+              <input
+                type="time"
+                aria-label="Trip time in New Jersey"
+                value={when.time}
+                onChange={(e) =>
+                  onChange({
+                    ...request,
+                    timing: { ...when, time: e.currentTarget.value },
+                  })
+                }
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {!range ? (
+        <p role="status">Choose a future date and time in New Jersey.</p>
+      ) : (
+        <>
+          {failed ? (
+            <button className="trip-action" onClick={retry}>
+              Timetable unavailable · Retry
+            </button>
+          ) : !table ? (
+            <p role="status">Checking bus options…</p>
+          ) : (
+            <small className="trip-note">
+              {!service.covered
+                ? "Outside this timetable"
+                : !service.fresh || range.start > now + 5400
+                  ? "Schedule only"
+                  : "TripShot updates where available"}{" "}
+              · Eastern time
+            </small>
+          )}
+          <Disruptions changes={changes} />
+          {catchAt
+            ? table && (
+                <CatchResults
+                  {...{ service, paths, now, onMap }}
+                  choice={catchAt}
+                />
+              )
+            : target &&
+              (paths.direct || table || failed) && (
+                <TripResults
+                  {...{ service, paths, now, onMap, origin, target }}
+                  when={!!when}
+                  {...range}
+                />
+              )}
+          {request.from === "here" && !paths.inbound.size && !paths.direct && (
+            <p>
+              No nearby path from this location. Choose a starting stop or
+              building, or try a more precise location fix.
+            </p>
+          )}
+          {table && (
+            <small className="trip-note">
+              Up to {horizon / 3600} hours of service · Estimates may change
+            </small>
+          )}
+        </>
+      )}
+    </>
   );
 }

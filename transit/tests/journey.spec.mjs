@@ -1,8 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import network from "../app/gtfs.json" with { type: "json" };
+import { Timetable } from "../core/timetable.ts";
 const hasMap = existsSync("public/walking-v1.json");
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/planning", (r) => r.fulfill({ status: 503 }));
   await page.route("**/api/events*", (r) => r.fulfill({ status: 503 }));
   await page.route("**/api/vehicles", (r) => r.fulfill({ status: 503 }));
   await page.route("**/api/arrivals", (r) => r.fulfill({ status: 503 }));
@@ -92,4 +95,194 @@ test("missing graph leaves stops, routes and tracker usable", async ({
   await button(page, "Close").tap();
   await button(page, "LX").tap();
   await expect(page.locator(".summary")).toContainText("Livingston Plaza");
+});
+
+const hasPlanner = hasMap && existsSync("public/timetable-v1.json");
+const instant = Date.parse("2026-12-18T17:00:00Z") / 1000;
+const flightPlan = (page) =>
+  page.getByLabel("LX to Scott Hall", { exact: true }).first();
+async function destination(page, query = "Scott Hall") {
+  await button(page, "Search stops and routes").tap();
+  await button(page, "Plan a trip").tap();
+  await page.getByPlaceholder("Stop, building or campus").fill(query);
+  await page.locator(".journey .row").filter({ hasText: query }).first().tap();
+}
+function middayLX() {
+  const table = new Timetable(
+    JSON.parse(readFileSync("public/timetable-v1.json")),
+    network.sha256,
+    network.network,
+    network.stops,
+  );
+  return table
+    .service(instant, instant + 3600, instant)
+    .runs.filter((r) => r.route === "LX" && r.calls[0].board > instant)
+    .sort((a, b) => a.calls[0].board - b.calls[0].board);
+}
+test("walk, ride and walk to a building, then choose a class arrival time and preview the actual shape", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await destination(page);
+  const lx = flightPlan(page);
+  await expect(lx).toContainText("Walk to Livingston Student Center");
+  await expect(lx).toContainText("Get off at The Yard");
+  await expect(lx).toContainText("Walk to Scott Hall");
+  await expect(lx).toContainText("Scheduled boarding");
+  await expect(page.locator(".journey")).toContainText("Schedule only");
+  await lx.getByText("Show trip on map").tap();
+  await expect(page.locator(".trip-map .summary")).toContainText(
+    "LX to Scott Hall",
+  );
+  if (browserName === "chromium")
+    await expect(page.locator(".trip-marker")).toHaveCount(2);
+  await button(page, "Trip details").tap();
+  await button(page, "Arrive by").tap();
+  await page.getByLabel("Trip time in New Jersey").fill("13:00");
+  await expect(page.locator(".journey")).toContainText("Latest start");
+  await expect(lx).toContainText(/Arrive 12:[0-5][0-9] PM|Arrive 1:00 PM/);
+  expect(
+    await page
+      .locator(".sheet")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
+  await page.getByLabel("Trip time in New Jersey").fill("10:00");
+  await expect(page.locator(".journey")).toContainText("Choose a future date");
+  await button(page, "Leave now").tap();
+  await expect(lx).toBeVisible();
+});
+test("fresh on-device planner merges a specific fixture, labels it and excludes a canceled run", async ({
+  page,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  const [r, next] = middayLX();
+  const feed = {
+    timestamp: instant,
+    now: instant,
+    version: network.sha256,
+    updates: [
+      [
+        r.id,
+        r.date,
+        [1, 1, instant + 440, instant, 14, 4, instant + 1370, instant],
+      ],
+    ],
+    notices: [
+      {
+        kind: "canceled",
+        trip: next.id,
+        pattern: next.pattern,
+        route: "LX",
+        serviceDate: next.date,
+        time: instant,
+      },
+    ],
+  };
+  let calls = 0;
+  await page.route("**/api/planning", (route) => {
+    calls++;
+    return route.fulfill({ json: feed });
+  });
+  await page.goto("/");
+  await expect(button(page, "LX")).toBeVisible();
+  expect(calls).toBe(0);
+  await destination(page);
+  await expect(flightPlan(page)).toContainText("12:07 PM · TripShot arrival");
+  await expect(flightPlan(page)).toContainText("12:22 PM · TripShot arrival");
+  await expect(page.locator(".trip-changes")).toContainText("Trip canceled");
+  expect(calls).toBe(1);
+});
+test("bad schedule version keeps walking, stops and tracker available", async ({
+  page,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  await page.route("**/timetable-v1.json", (r) =>
+    r.fulfill({ json: { schema: 1, version: "old" } }),
+  );
+  await page.goto("/");
+  await destination(page, "Livingston Student Center");
+  await expect(button(page, /Timetable unavailable/)).toBeVisible();
+  await expect(button(page, "Show walking route")).toBeVisible();
+  await button(page, "Close").tap();
+  await expect(button(page, "LX")).toBeVisible();
+});
+test("compare a selected line at nearby stops without assuming the rider has granted GPS access", async ({
+  page,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  await page.goto("/");
+  await button(page, "LX").tap();
+  await button(page, "Expand arrivals").tap();
+  await button(page, "Compare departures").tap();
+  const choices = page.getByLabel("Departure comparison");
+  await expect(choices).toContainText("Livingston Plaza");
+  await expect(choices).toContainText("Livingston Student Center");
+  await expect(choices).toContainText("min spare");
+  await expect(choices).toContainText("Too soon");
+  await expect(choices).toContainText("Later");
+  await expect(
+    choices.locator(".badge").filter({ hasNotText: "LX" }),
+  ).toHaveCount(0);
+});
+
+test("trip comparison uses a local fix and sends no GPS or destination to the planning endpoint", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(
+    !hasPlanner || browserName !== "chromium",
+    "Requires Chromium geolocation emulation",
+  );
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 40.525106,
+    longitude: -74.438584,
+    accuracy: 8,
+  });
+  const requests = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/planning"))
+      requests.push([new URL(r.url()).search, r.postData()]);
+  });
+  await page.goto("/");
+  await button(page, "Find my location").tap();
+  await button(page, "LX").tap();
+  await button(page, "Expand arrivals").tap();
+  await button(page, "Can I catch it?").tap();
+  await expect(button(page, "From My location")).toBeVisible();
+  await expect(page.getByLabel("Departure comparison")).toContainText(
+    "min walk",
+  );
+  await expect.poll(() => requests).toEqual([["", null]]);
+  await context.setGeolocation({
+    latitude: 40.525106,
+    longitude: -74.438584,
+    accuracy: 80,
+  });
+  await expect(page.locator(".journey")).toContainText(
+    "more precise location fix",
+  );
+  await expect(page.locator(".catch-row")).toHaveCount(0);
+});
+test("multi-line route shows both rides, a timed change and return from preview", async ({
+  page,
+}) => {
+  test.skip(!hasPlanner, "Build local indexes first");
+  await page.goto("/");
+  await destination(page, "College Hall");
+  const transfer = page
+    .locator(".ride-card")
+    .filter({ hasText: "1 transfer" })
+    .first();
+  await expect(transfer).toContainText("Change buses here");
+  await expect(transfer).toContainText("min connection");
+  await transfer.getByText("Show trip on map").tap();
+  await expect(page.locator(".trip-map .summary")).toContainText("→");
+  await button(page, "Trip details").tap();
+  await expect(transfer).toBeVisible();
 });
