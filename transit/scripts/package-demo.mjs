@@ -23,6 +23,7 @@ const single = [
     "probe",
     "monitor",
     "check-stack",
+    "demo-origin",
     "import-gtfs",
   ].map((name) => "scripts/" + name + ".mjs"),
 ];

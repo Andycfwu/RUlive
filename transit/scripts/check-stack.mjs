@@ -1,6 +1,7 @@
-// Fixed host only. Readiness and edge checks for the isolated Compose rehearsal.
+// Readiness and edge checks for the isolated synthetic deployment.
 import assert from "node:assert/strict";
-const origin = "http://127.0.0.1:4189";
+import { demoOrigin } from "./demo-origin.mjs";
+const origin = demoOrigin();
 async function request(path, code = 200, init = {}) {
   const response = await fetch(origin + path, {
     redirect: "manual",

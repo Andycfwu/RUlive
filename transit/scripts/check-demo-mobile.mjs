@@ -1,9 +1,15 @@
 // Exercise the actual packaged UI with either SSE or its capacity fallback.
 import assert from "node:assert/strict";
 import { chromium, webkit, expect } from "@playwright/test";
-const url = "http://127.0.0.1:4189";
+import { demoOrigin } from "./demo-origin.mjs";
+const url = demoOrigin();
 const saturated = process.argv[2] === "--at-capacity";
-const gps = await (await fetch(url + "/api/vehicles")).json();
+const gps = await (
+  await fetch(url + "/api/vehicles", {
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  })
+).json();
 assert.equal(gps.version, "synthetic");
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch(

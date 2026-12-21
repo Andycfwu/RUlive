@@ -1,0 +1,36 @@
+# Private iPhone access
+
+The Ohio host runs the synthetic app on 127.0.0.1:4189. Tailscale Serve can proxy that address to port 443 within the tailnet. Keep public web ports closed and leave the SSH rule restricted. No app code, public DNS zone or domain purchase is needed. The [Tailscale HTTPS guide](https://tailscale.com/docs/how-to/set-up-https-certificates) explains public certificate logging. Keep the machine name generic. Anyone allowed by the tailnet's access policy can reach the service. Use a personal tailnet or a narrowly scoped access policy.
+
+## On the phone
+
+1. Sign in to the Tailscale iPhone app on the same tailnet as bus-demo, allow the VPN profile and connect.
+2. Open the full HTTPS address shown by the operator in Safari. Check the DEMO label. Select LX, open the board and switch themes. Allow location only if desired. The stops, positions and times are simulated.
+3. Turn off Wi-Fi and reload over cellular with Tailscale connected. No laptop tunnel or private certificate installation is required. If the page fails, check the VPN, MagicDNS, device approval, key expiry and access rules. Never bypass a certificate warning.
+
+## Operator setup
+
+From transit use `ssh -F .preview/ohio/config rulive-ohio` on the original Mac. Check `tailscale status` and `sudo tailscale serve status --json` on the server. Use the dedicated synthetic host only. In userspace networking mode keep Tailscale SSH, route acceptance and DNS replacement disabled. Do not enable Funnel, exit-node functionality or subnet routing.
+
+Once the owner has enrolled the machine, verify the upstream shows synthetic GPS, then configure [private HTTPS](https://tailscale.com/docs/reference/tailscale-cli/serve) on the host.
+
+```sh
+curl -fsS http://127.0.0.1:4189/api/vehicles | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="synthetic"'
+sudo tailscale serve --bg --https=443 http://127.0.0.1:4189
+sudo tailscale serve status
+```
+
+Follow any HTTPS enablement prompt in the owner's Tailscale admin console. The status output supplies the URL. Keep the real hostname and enrollment links out of Git. To disable only this mapping use `sudo tailscale serve --https=443 off`. This leaves the private SSH tunnel path available and does not end Lightsail billing.
+
+## Verification from an enrolled client
+
+On a development machine connected to the same tailnet, enter the full DNS name without the scheme or trailing slash. Use the normal local Playwright installation.
+
+```sh
+export RULIVE_DEMO_HOST=bus-demo.example.ts.net
+node scripts/check-stack.mjs
+node scripts/check-demo-mobile.mjs
+unset RULIVE_DEMO_HOST
+```
+
+The example name is a placeholder. With the variable unset, these checks use the Mac's local SSH tunnel. Passing the local tunnel check alone does not verify iPhone access.
