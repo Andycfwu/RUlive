@@ -286,7 +286,7 @@ export default function Saved({
     const named = items.filter(
       (p) =>
         p.building &&
-        entry.location.toLowerCase().includes(p.name.toLowerCase()),
+        entry.location.toLowerCase().includes(p.building.name.toLowerCase()),
     );
     const to = named.length === 1 ? named[0].id : "";
     openClass(newLesson({ from, to }, entry), entry.location);

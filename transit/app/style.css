@@ -556,6 +556,10 @@ h3 {
 .endpoint + .endpoint {
   border-top: 1px solid var(--line);
 }
+.endpoint span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .endpoint small {
   display: block;
   font-size: 12px;

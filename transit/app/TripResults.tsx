@@ -76,6 +76,17 @@ function Steps({ walk }: { walk: Walk }) {
     </details>
   );
 }
+function alternative(w: Walk) {
+  if (!w.alternateStart && !w.alternateEnd) return "";
+  return (
+    (w.alternateStart && w.alternateEnd
+      ? "Both ends use alternate paths"
+      : w.alternateStart
+        ? "Start on an alternate path"
+        : "Finish on an alternate path") +
+    " near the building. Check the entrance."
+  );
+}
 function gapText(w: Walk) {
   return [
     w.startGap ? "Start gap ~" + w.startGap + " m." : "",
@@ -86,7 +97,7 @@ function gapText(w: Walk) {
 }
 function FootLeg({ link, to }: { link: Approach; to: string }) {
   const w = link.walk;
-  if (!w || link.seconds === 0) return null;
+  if (!w || (link.seconds === 0 && !alternative(w))) return null;
   return (
     <div className="trip-leg">
       <Footprints size={18} />
@@ -94,6 +105,7 @@ function FootLeg({ link, to }: { link: Approach; to: string }) {
         Walk to {to}
         <small className="block">
           {walkingTime(w.seconds)} · {walkDetails(w)}
+          {alternative(w) && <span className="block">{alternative(w)}</span>}
           {w.startGap + w.endGap > 10 && (
             <span className="block">{gapText(w)}</span>
           )}
@@ -250,7 +262,7 @@ function WalkCard({
       )}
       <Steps walk={walk} />
       <p>
-        Estimated on mapped paths. {gapText(walk)}{" "}
+        Estimated on mapped paths. {alternative(walk)} {gapText(walk)}{" "}
         {(target.building && !target.building.entrance) ||
         (origin?.building && !origin.building.entrance)
           ? "Building access is approximate. "
@@ -360,6 +372,9 @@ export function CatchResults({
                   (w.startGap + w.endGap > 10 ? " · " + gapText(w) : "")
                 : "From this stop"}
             </small>
+            {w && alternative(w) && (
+              <small className="block">{alternative(w)}</small>
+            )}
             <DepartureRow d={next} label="Next" />
             {feasible && feasible !== next && (
               <DepartureRow d={feasible} label="Later" />

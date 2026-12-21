@@ -14,7 +14,7 @@ from pathlib import Path
 
 from approaches import REVIEWED_PBF as SHA256
 from audit import load_graph
-from graph import distance, inside, write_json
+from graph import components, distance, inside, write_json
 
 CODES = {"25": 0, "20": 1, "10": 2, "30": 3, "60": 4}
 # Named campus landmarks without a campus_code in this snapshot.
@@ -100,47 +100,108 @@ def projection(p, a, b):
     return t, point
 
 
-def places(graph, buildings, lookup):
+def matched(graph, area, boarding):
+    nodes = graph["nodes"]
+    for row in boarding["stops"]:
+        if row["status"] != "map-match" or len(row["candidates"]) != 1:
+            continue
+        c = row["candidates"][0]
+        a, b, w = c["nearestSegment"]
+        if w not in graph["ways"] or a not in nodes or b not in nodes:
+            continue
+        pid = c["platform"]
+        p = area["nodes"][str(pid)][:2]
+        t, q = projection(p, nodes[a], nodes[b])
+        gap = distance(q, p)
+        if gap > 12:
+            continue
+        yield row, a, b, w, pid, p, t, q, gap
+
+
+def served_nodes(graph, area, boarding):
+    """Components provide candidate endpoints only. Routing still checks direction."""
+    labels, _ = components(graph)
+    roots = {
+        labels[pid if pid == row.get("sharedNode") and pid in labels else a]
+        for row, a, _, _, pid, *_ in matched(graph, area, boarding)
+    }
+    return {n for n, r in labels.items() if r in roots}
+
+
+def internal(point, outline):
+    x, y = point[:2]
+    cross = 0
+    for a, b in itertools.pairwise(outline):
+        if (a[1] > y) != (b[1] > y) and x < a[0] + (y - a[1]) * (b[0] - a[0]) / (
+            b[1] - a[1]
+        ):
+            cross += 1
+    return bool(cross % 2)
+
+
+def nearest_path(outline, grid, nodes, allowed=None):
+    nearby = set()
+    xs, ys = zip(*(cell(p) for p in outline), strict=True)
+    for x in range(min(xs) - 1, max(xs) + 2):
+        for y in range(min(ys) - 1, max(ys) + 2):
+            nearby.update(grid.get((x, y), ()))
+    if allowed is not None:
+        nearby.intersection_update(allowed)
+    best = None
+    for n in nearby:
+        if internal(nodes[n], outline) and nodes[n][:2] not in outline:
+            continue
+        for a, b in itertools.pairwise(outline):
+            _, q = projection(nodes[n], a, b)
+            option = distance(nodes[n], q), n, q
+            if best is None or option < best:
+                best = option
+    if best is None or best[0] > 35:
+        return None
+    gap, n, point = best
+    return {"node": n, "point": point, "gap": math.ceil(gap)}
+
+
+def places(graph, buildings, lookup, served=None):
     nodes = graph["nodes"]
     grid = grid_index(nodes)
+    # A secondary point can only be on an actual path, never mid-crossing.
+    usable = {
+        n
+        for a, b, w, *_ in graph["edges"]
+        for n in (a, b)
+        if graph["ways"][w].get("footway") != "crossing"
+        and graph["ways"][w]["highway"] != "steps"
+    }
+    options = usable & served if served else set()
     for wid, name, campus, number, refs in buildings:
         if any(i not in lookup for i in refs):
             continue
+        outline = [lookup[i][:2] for i in refs]
         doors = [n for n in refs if n in nodes and lookup[n][2] in ("main", "yes")]
         if doors:
             n = min(doors, key=lambda k: lookup[k][2] != "main")
-            gap = 0
-            point = nodes[n][:2]
+            primary = {"node": n, "point": nodes[n][:2], "gap": 0}
         else:
-            # Route to a path outside the footprint. Never use a centroid as a door.
-            nearby = set()
-            cells = [cell(lookup[k]) for k in refs]
-            xs, ys = zip(*cells, strict=True)
-            for x in range(min(xs) - 1, max(xs) + 2):
-                for y in range(min(ys) - 1, max(ys) + 2):
-                    nearby.update(grid.get((x, y), ()))
-            if not nearby:
+            primary = nearest_path(outline, grid, nodes)
+            if not primary:
                 continue
-
-            def choices(nearby=nearby, refs=refs):
-                for node in nearby:
-                    for a, b in itertools.pairwise(refs):
-                        _, q = projection(nodes[node], lookup[a], lookup[b])
-                        yield distance(nodes[node], q), node, q
-
-            gap, n, point = min(choices())
-            if gap > 35:
-                continue
-        yield {
+        result = {
             "id": f"b:{wid}",
             "name": name,
             "number": number,
             "campus": campus,
-            "point": point,
-            "node": n,
-            "gap": math.ceil(gap),
+            **primary,
             "entrance": bool(doors),
         }
+        # Keep the closest point (or mapped door) for local walks. Where it
+        # has no stop in its component, offer a separate outdoor approach.
+        # Never add an edge between the two, even when the gap is zero.
+        if served and primary["node"] not in served:
+            other = nearest_path(outline, grid, nodes, options)
+            if other:
+                result["alternate"] = other
+        yield result
 
 
 def pack(graph, area, boarding, buildings):
@@ -157,22 +218,15 @@ def pack(graph, area, boarding, buildings):
     ids = sorted(nodes)
     indices = {n: i for i, n in enumerate(ids)}
     points = [nodes[n][:2] for n in ids]
-    places_out = [dict(place, node=indices[place["node"]]) for place in buildings]
+    places_out = []
+    for place in buildings:
+        entry = dict(place, node=indices[place["node"]])
+        if other := place.get("alternate"):
+            entry["alternate"] = dict(other, node=indices[other["node"]])
+        places_out.append(entry)
     anchors = {}
     splits = defaultdict(list)
-    for row in boarding["stops"]:
-        if row["status"] != "map-match" or len(row["candidates"]) != 1:
-            continue
-        c = row["candidates"][0]
-        a, b, w = c["nearestSegment"]
-        if w not in graph["ways"] or a not in nodes or b not in nodes:
-            continue
-        pid = c["platform"]
-        p = area["nodes"][str(pid)][:2]
-        t, q = projection(p, nodes[a], nodes[b])
-        gap = distance(q, p)
-        if gap > 12:
-            continue
+    for row, a, b, w, pid, p, t, q, gap in matched(graph, area, boarding):
         # An exact shared ID is stronger than a nearby edge. Otherwise split only
         # the reviewed edge, never bridge the gap between platform and path.
         anchor = {
@@ -234,7 +288,14 @@ if __name__ == "__main__":
     area = json.loads((directory / "area.json").read_text())
     boarding = json.loads((directory / "boarding.json").read_text())
     index = pack(
-        graph, area, boarding, places(graph, *footprints(directory / "nj.osm.pbf"))
+        graph,
+        area,
+        boarding,
+        places(
+            graph,
+            *footprints(directory / "nj.osm.pbf"),
+            served=served_nodes(graph, area, boarding),
+        ),
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_json(args.out, index)

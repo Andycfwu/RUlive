@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { connect } from "../core/journey.ts";
 import { WalkRouter } from "../core/walking.ts";
 import schedule from "../app/gtfs.json" with { type: "json" };
 
@@ -51,3 +52,34 @@ console.log({
   matched,
   unreachable,
 });
+
+const platforms = schedule.stops.map((s) => router.platform(s));
+const areas = ["Livingston", "Busch", "College Ave", "Douglass", "Cook"].map(
+  (campus) => ({ campus, total: 0, from: 0, to: 0, alternate: 0 }),
+);
+for (const b of data.buildings) {
+  const c = areas[b.campus];
+  c.total++;
+  const access = connect(router, platforms, { anchor: b }).inbound;
+  const egress = connect(router, platforms, {}, { anchor: b }).outbound;
+  if (access.size) c.from++;
+  if (egress.size) c.to++;
+  if (b.alternate) {
+    c.alternate++;
+    assert.notEqual(b.node, b.alternate.node);
+    assert.equal(router.paths(b, [b.alternate]).size, 0);
+    for (const a of access.values()) assert.equal(a.walk.alternateStart, true);
+    for (const a of egress.values()) assert.equal(a.walk.alternateEnd, true);
+  }
+  for (const [stop, a] of access) {
+    assert.deepEqual(a.walk.points.at(-1), data.points[platforms[stop].node]);
+    assert.equal(a.walk.segments.length + 1, a.walk.points.length);
+    assert.ok(a.seconds <= 900);
+  }
+  for (const [stop, a] of egress) {
+    assert.deepEqual(a.walk.points[0], data.points[platforms[stop].node]);
+    assert.equal(a.walk.segments.length + 1, a.walk.points.length);
+    assert.ok(a.seconds <= 900);
+  }
+}
+console.table(areas);

@@ -220,3 +220,43 @@ test("two-round optimizer agrees with exhaustive one-transfer search in 200 smal
     }
   }
 });
+
+test("retain a local door and only use its independent outdoor approach on a different connected walk", () => {
+  const points = [
+    [-74.45, 40.5],
+    [-74.45, 40.5001],
+    [-74.4499, 40.5],
+    [-74.4498, 40.5],
+  ];
+  const router = new WalkRouter({
+    schema: 1,
+    source: {},
+    points,
+    edges: [0, 1, 11000, 1, 2, 3, 9000, 1],
+    stops: {},
+    buildings: [],
+  });
+  const point = (node) => ({ node, point: points[node], gap: 0 });
+  const building = {
+    anchor: { ...point(0), alternate: { ...point(2), gap: 9 } },
+  };
+  const platform = point(3);
+  const local = connect(router, [platform], building, { anchor: point(1) });
+  assert.deepEqual(local.direct.walk.points, points.slice(0, 2));
+  assert.equal(local.direct.walk.alternateStart, false);
+  assert.deepEqual(local.inbound.get(0).walk.points, points.slice(2));
+  assert.equal(local.inbound.get(0).walk.alternateStart, true);
+  const other = connect(
+    router,
+    [platform],
+    { stop: 0, anchor: platform },
+    building,
+  );
+  assert.deepEqual(other.direct.walk.points, points.slice(2).reverse());
+  assert.equal(other.direct.walk.alternateEnd, true);
+  assert.equal(other.direct.walk.endGap, 9);
+  assert.deepEqual(
+    other.outbound.get(0).walk.points,
+    points.slice(2).reverse(),
+  );
+});

@@ -24,6 +24,47 @@ export type Place = {
   building?: Building;
 };
 
+// OSM can split one named building into several distinct footprints. Preserve
+// their IDs and describe the map points without guessing official wing names.
+function buildingLabels(buildings: Building[]) {
+  const groups = new Map<string, Building[]>();
+  const labels = new Map<string, string>();
+  for (const b of buildings) {
+    const group = groups.get(b.name);
+    if (group) group.push(b);
+    else groups.set(b.name, [b]);
+  }
+  for (const group of groups.values()) {
+    if (group.length === 1) continue;
+    const numbers = new Set(group.map((b) => b.number));
+    if (!numbers.has("") && numbers.size === group.length) {
+      for (const b of group) labels.set(b.id, b.name + " · " + b.number);
+      continue;
+    }
+    const point = (b: Building) => (b.alternate ?? b).point;
+    const span = (axis: number) => {
+      const values = group.map((b) => point(b)[axis]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    const axis = span(0) * 84500 >= span(1) * 111100 ? 0 : 1;
+    group.sort(
+      (a, b) => point(a)[axis] - point(b)[axis] || a.id.localeCompare(b.id),
+    );
+    const pair =
+      axis === 0
+        ? ["West point", "East point"]
+        : ["South point", "North point"];
+    group.forEach((b, i) => {
+      const label =
+        group.length === 2 && span(axis) > 0
+          ? pair[i]
+          : "Map point " + (i + 1) + " of " + group.length;
+      labels.set(b.id, b.name + " · " + label);
+    });
+  }
+  return labels;
+}
+
 export function places(router?: WalkRouter): Place[] {
   const list: Place[] = stops.map((s, i) => ({
     id: "s:" + s.id,
@@ -32,10 +73,12 @@ export function places(router?: WalkRouter): Place[] {
     stop: i,
     anchor: router?.platform(s),
   }));
-  for (const b of router?.data.buildings ?? []) {
+  const buildings = router?.data.buildings ?? [];
+  const names = buildingLabels(buildings);
+  for (const b of buildings) {
     list.push({
       id: b.id,
-      name: b.name,
+      name: names.get(b.id) ?? b.name,
       number: b.number,
       area: campuses[b.campus],
       anchor: b,

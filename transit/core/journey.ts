@@ -48,29 +48,50 @@ export function connect(
     const access: Access = new Map();
     if (input.stop !== undefined) access.set(input.stop, zero);
     if (!router || !input.anchor) return access;
-    const includeDirect = !reverse && goal;
-    const paths = router.paths(
-      input.anchor,
-      includeDirect ? [...anchors, goal] : anchors,
-      reverse,
-      includeDirect ? 3600 : maxApproach,
-    );
-    if (includeDirect) {
-      const path = paths.get(goal.node);
-      if (path) direct = approach({ ...path, endGap: Math.ceil(goal.gap) });
-    }
-    platforms.forEach((platform, stop) => {
-      if (!platform || input.stop === stop) return;
-      const path = paths.get(platform.node);
-      if (!path) return;
-      // Shared nodes can have different unmapped distances at each endpoint.
-      const gap = Math.ceil(platform.gap);
-      const link = approach({
-        ...path,
-        ...(reverse ? { startGap: gap } : { endGap: gap }),
+    const start = input.anchor;
+    const other = "accuracy" in start ? undefined : start.alternate;
+    const goals =
+      reverse || !goal ? [] : goal.alternate ? [goal, goal.alternate] : [goal];
+    // An alternate is a separate mapped path near the building. Try the
+    // original point for local walks first. Never link the two components.
+    for (const point of other ? [start, other] : [start]) {
+      const targets = direct ? [] : goals;
+      const stops = other && point === start ? [] : anchors;
+      if (!stops.length && !targets.length) continue;
+      const paths = router.paths(
+        point,
+        [...stops, ...targets],
+        reverse,
+        targets.length ? 3600 : maxApproach,
+      );
+      for (const candidate of targets) {
+        const path = paths.get(candidate.node);
+        if (path) {
+          direct = approach({
+            ...path,
+            endGap: Math.ceil(candidate.gap),
+            alternateStart: point !== start,
+            alternateEnd: candidate !== goal,
+          });
+          break;
+        }
+      }
+      if (!stops.length) continue;
+      platforms.forEach((platform, stop) => {
+        if (!platform || input.stop === stop) return;
+        const path = paths.get(platform.node);
+        if (!path) return;
+        // Shared nodes can have different unmapped distances at each endpoint.
+        const gap = Math.ceil(platform.gap);
+        const link = approach({
+          ...path,
+          ...(reverse
+            ? { startGap: gap, alternateEnd: point !== start }
+            : { endGap: gap, alternateStart: point !== start }),
+        });
+        if (link.seconds <= maxApproach) access.set(stop, link);
       });
-      if (link.seconds <= maxApproach) access.set(stop, link);
-    });
+    }
     return access;
   };
   const inbound = search(origin, false),

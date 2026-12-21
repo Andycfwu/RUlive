@@ -52,3 +52,21 @@ class Export(unittest.TestCase):
         self.assertEqual(len(kept), 1)
         self.assertEqual(kept[0]["node"], 1)
         self.assertTrue(kept[0]["entrance"])
+
+    def test_secondary_outdoor_approach_never_overwrites_door_or_connects_paths(self):
+        self.graph["nodes"].update({3: [-74.4501, 40.5, {}], 4: [-74.4502, 40.5, {}]})
+        self.graph["edges"].append([3, 4, 1, 8.5, True])
+        lookup = {
+            1: [-74.45, 40.5, "main"],
+            5: [-74.4499, 40.5, None],
+            6: [-74.45, 40.5001, None],
+        }
+        ways = [(10, "Library", 0, "", [1, 5, 6, 1])]
+        result = next(places(self.graph, ways, lookup, {3, 4}))
+        self.assertTrue(result["entrance"])
+        self.assertEqual(result["node"], 1)
+        self.assertEqual(result["alternate"]["node"], 3)
+        self.assertEqual(len(self.graph["edges"]), 2)
+        self.assertNotIn("alternate", next(places(self.graph, ways, lookup, {1, 2})))
+        self.graph["ways"][1]["footway"] = "crossing"
+        self.assertNotIn("alternate", next(places(self.graph, ways, lookup, {3, 4})))

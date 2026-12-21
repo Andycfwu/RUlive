@@ -138,13 +138,11 @@ test("preview and confirm one iCalendar event without uploading the file", async
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: "my-data.ics",
-      mimeType: "text/calendar",
-      buffer: Buffer.from(text),
-    });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "my-data.ics",
+    mimeType: "text/calendar",
+    buffer: Buffer.from(text),
+  });
   await expect(page.getByText("1 for review · 0 unsupported")).toBeVisible();
   expect(await saved(page)).toBeNull();
   await tap(page, /Econometrics/);
@@ -255,4 +253,47 @@ test("unavailable storage leaves the tracker and temporary favorites usable", as
   await expect(button(page, "Unsave Livingston Plaza")).toBeVisible();
   await tap(page, "Close");
   await expect(button(page, "LX")).toBeVisible();
+});
+
+test("distinguish nearby footprints and restore the exact outdoor point", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await tap(page, "Search stops and routes");
+  await page.getByPlaceholder("Search by name or campus").fill("4152");
+  const points = page
+    .locator(".savable .row")
+    .filter({ hasText: "Lynton Residence Hall" });
+  await expect(points).toHaveCount(2);
+  await expect(points.filter({ hasText: "West point" })).toHaveCount(1);
+  await points.filter({ hasText: "East point" }).tap();
+  await expect(page.getByLabel("Walking directions")).toContainText(
+    "Finish on an alternate path",
+  );
+  await tap(page, "Save trip");
+  await expect(button(page, "Trip saved")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect((await saved(page)).trips[0].to).toBe("b:251382006");
+  await page.reload();
+  await open(page);
+  await page
+    .locator(".savable .row")
+    .filter({ hasText: "East point" })
+    .first()
+    .tap();
+  const endpoint = button(page, /To Lynton.*East point/);
+  await expect(endpoint).toBeVisible();
+  expect(
+    await endpoint
+      .locator("span")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
+  expect(
+    await page
+      .locator(".sheet")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
 });

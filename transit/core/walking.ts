@@ -2,7 +2,12 @@ import type { Point } from "./contracts.ts";
 
 // Dense node numbers belong to one generated walking index. Only OSM building
 // and GTFS stop IDs may be saved between sessions.
-export type Anchor = { node: number; point: Point; gap: number };
+export type Anchor = {
+  node: number;
+  point: Point;
+  gap: number;
+  alternate?: Anchor;
+};
 export type Platform = Anchor & { name: string; shared: boolean };
 export type Building = Anchor & {
   id: string;
@@ -29,6 +34,8 @@ export type Walk = {
   crossings: number;
   startGap: number;
   endGap: number;
+  alternateStart?: boolean;
+  alternateEnd?: boolean;
 };
 type Arc = { to: number; mm: number; ms: number; flags: number };
 type Entry = { node: number; cost: number; priority: number };
@@ -135,13 +142,17 @@ export class WalkRouter {
       if (span) scale = Math.min(scale, mm / span);
     }
     this.scale = Number.isFinite(scale) ? (scale * (1 - 1e-10)) / walkSpeed : 0;
-    for (const a of [...Object.values(data.stops), ...data.buildings]) {
+    for (const a of [
+      ...Object.values(data.stops),
+      ...data.buildings.flatMap((b) => (b.alternate ? [b, b.alternate] : [b])),
+    ]) {
       if (
         !points[a.node] ||
         !coordinates(a.point) ||
         !Number.isFinite(a.gap) ||
         a.gap < 0 ||
-        a.gap > 35
+        a.gap > 35 ||
+        separation(points[a.node], a.point) > a.gap + 1
       )
         throw Error("Invalid walking endpoint");
     }

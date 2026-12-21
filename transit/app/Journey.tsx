@@ -87,7 +87,7 @@ export default function Journey({
             }}
           >
             {k === "from" ? <Navigation size={17} /> : <MapPin size={17} />}
-            <span className="truncate">
+            <span>
               <small>{k === "from" ? "From" : "To"}</small>
               {request.catchAt && k === "to"
                 ? "Choose final destination"
