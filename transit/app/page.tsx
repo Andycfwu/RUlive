@@ -20,6 +20,7 @@ import {
   Sun,
   Moon,
   BusFront,
+  Footprints,
   ArrowUpRight,
   Check,
 } from "lucide-react";
@@ -42,9 +43,28 @@ import {
   type Prediction,
   type Route,
 } from "./network";
+import {
+  places,
+  searchPlaces,
+  useWalking,
+  type Preview,
+  type Request as Directions,
+} from "./places";
+const Journey = dynamic(() => import("./Journey"), {
+  ssr: false,
+  loading: () => <p role="status">Loading directions…</p>,
+});
 const MapView = dynamic(() => import("./MapView"), { ssr: false });
 type Panel =
-  "compact" | "board" | "more" | "campus" | "search" | "bus" | "appearance";
+  | "journey"
+  | "preview"
+  | "compact"
+  | "board"
+  | "more"
+  | "campus"
+  | "search"
+  | "bus"
+  | "appearance";
 type Theme = "System" | "Light" | "Dark";
 const tint = (r: Route) => ({ "--route": r.color }) as CSSProperties;
 function Badge({ route }: { route: Route }) {
@@ -63,6 +83,12 @@ export default function Home() {
   const [pin, setPin] = useState(false);
   const [route, setRoute] = useState<Route>();
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
+  const [request, setRequest] = useState<Directions>({ from: "", to: "" });
+  const [preview, setPreview] = useState<Preview>();
+  const walking = useWalking(
+    !synthetic && (panel === "journey" || panel === "search"),
+  );
+  const items = useMemo(() => places(walking.router), [walking.router]);
   const showTimes =
     panel === "board" || panel === "bus" || (panel === "compact" && !!route);
   const { feed, arrivals: arrivalFeed } = useRealtime(stops[stop].id);
@@ -196,6 +222,10 @@ export default function Home() {
       window.removeEventListener("keydown", esc);
     };
   }, []);
+  function directions(to = "", from = user ? "here" : "s:" + stops[stop].id) {
+    setRequest({ from, to });
+    open("journey");
+  }
   function lock(value: boolean, id = stop) {
     setPin(value);
     try {
@@ -370,12 +400,26 @@ export default function Home() {
     );
   }
   const found = routes.filter((r) => matches(r.id + " " + r.title));
-  const compact = panel === "compact";
+  const buildings = useMemo(
+    () =>
+      panel === "search" && term
+        ? searchPlaces(
+            items.filter((p) => p.building),
+            term,
+          ).slice(0, 12)
+        : [],
+    [items, panel, term],
+  );
+  const compact = panel === "compact" || panel === "preview";
   const icons = { Light: Sun, Dark: Moon, System: dark ? Moon : Sun };
   const ThemeIcon = dark ? Moon : Sun;
   return (
-    <main data-dark={dark}>
+    <main
+      data-dark={dark}
+      className={panel === "preview" ? "trip-map" : undefined}
+    >
       <MapView
+        preview={panel === "preview" ? preview : undefined}
         dark={dark}
         visible={visible}
         stop={stop}
@@ -440,10 +484,18 @@ export default function Home() {
         ref={sheet}
       >
         <button
-          aria-label={compact ? "Expand arrivals" : "Collapse panel"}
+          aria-label={
+            panel === "preview"
+              ? "Trip details"
+              : compact
+                ? "Expand arrivals"
+                : "Collapse panel"
+          }
           onClick={(e) => {
             if (!swiped.current || e.detail === 0)
-              open(compact ? "board" : "compact");
+              open(
+                panel === "preview" ? "journey" : compact ? "board" : "compact",
+              );
           }}
           className="handle"
           onPointerDown={(e) => {
@@ -471,7 +523,13 @@ export default function Home() {
             setOffset(0);
             if (Math.abs(delta) > 24) {
               swiped.current = true;
-              open(delta > 0 ? "compact" : "board");
+              open(
+                delta > 0
+                  ? "compact"
+                  : panel === "preview"
+                    ? "journey"
+                    : "board",
+              );
             }
           }}
         />
@@ -484,7 +542,38 @@ export default function Home() {
             <X size={20} />
           </button>
         )}
-        {(compact || panel === "board") && (
+        {panel === "journey" && (
+          <Journey
+            {...walking}
+            fix={fix}
+            items={items}
+            request={request}
+            onChange={setRequest}
+            onMap={(trip) => {
+              setPreview(trip);
+              open("preview");
+            }}
+          />
+        )}
+        {panel === "preview" && preview && (
+          <div className="summary">
+            <button
+              className="destination truncate"
+              onClick={() => open("journey")}
+            >
+              <strong className="block truncate">{preview.title}</strong>
+              <small>{preview.detail}</small>
+            </button>
+            <button
+              className="pin"
+              aria-label="Exit directions"
+              onClick={() => open("compact")}
+            >
+              <X />
+            </button>
+          </div>
+        )}
+        {(panel === "compact" || panel === "board") && (
           <>
             {chips}
             {!compact && stopRow}
@@ -553,6 +642,16 @@ export default function Home() {
             )}
           </>
         )}
+        {panel === "board" && !synthetic && (
+          <button
+            className="trip-action"
+            onClick={() => directions(user ? "s:" + stops[stop].id : "")}
+          >
+            <Footprints />
+            {user ? "Walk to this stop" : "Directions from this stop"}
+            <ChevronRight />
+          </button>
+        )}
         {panel === "board" && alternatives.length > 0 && (
           <>
             <h3>Nearby stops · straight line</h3>
@@ -578,8 +677,40 @@ export default function Home() {
             </label>
             {panel === "search" && (
               <>
+                {!synthetic && !term && (
+                  <button className="trip-action" onClick={() => directions()}>
+                    <Footprints />
+                    Plan a trip
+                    <ChevronRight />
+                  </button>
+                )}
                 <h3>{user ? "Stops by distance · straight line" : "Stops"}</h3>
                 {results.map(stopOption)}
+                {buildings.length > 0 && (
+                  <>
+                    <h3>Buildings</h3>
+                    {buildings.map((p) => (
+                      <button
+                        key={p.id}
+                        className="row"
+                        onClick={() => directions(p.id)}
+                      >
+                        <span>
+                          {p.name}
+                          <small className="block">
+                            {p.area} {p.number && "· " + p.number}
+                          </small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                    ))}
+                  </>
+                )}
+                {term && walking.failed && (
+                  <button className="trip-action" onClick={walking.retry}>
+                    Building search unavailable · Retry
+                  </button>
+                )}
               </>
             )}
             {panel === "more" && !term ? (
@@ -670,8 +801,10 @@ export default function Home() {
                 routes. Arrival predictions come from TripShot trip updates and
                 can change. Due means under a minute. Use TripShot for travel.
                 Location stays on this device. Campus is estimated from nearby
-                stops. Distances are straight-line estimates. Use the location
-                arrow to turn automatic detection on or off.
+                stops. Nearby stops use straight-line estimates. Directions use
+                mapped paths to approximate approaches. Entrances and curbs are
+                unverified. Use the location arrow to turn automatic detection
+                on or off.
               </p>
             )}
             <a

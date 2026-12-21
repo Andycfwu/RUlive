@@ -384,3 +384,16 @@ Local Apple M2, Python 3.11.18, December 20 New Jersey time. The 3,104,132-byte 
 | Dijkstra nine destinations | 200 | 20.189 ms | 36.765 ms |
 
 Recomputing the same five geometries with WGS84 latitude-dependent metre scales instead of the graph's spherical approximation changed each length by at most 0.94 m. This checks numerical agreement only. The routes and speeds still need physical validation. For a measured walk, record the matching graph endpoint IDs, independently measured distance and elapsed time including waits in a private CSV with header `from,to,metres,seconds`. Add `--observations .preview/walk/measured.csv` to the command. The report gives signed bias (estimate minus observation) and absolute errors, or null when no field data is supplied. No location history is required.
+
+### 3D.6F and H · walking previews and buildings
+
+Regenerate the private browser index from the reviewed New Jersey extract and **baseline** graph, area and boarding audit above. No review-only shortcuts or student locations are included.
+
+```sh
+uv run --python 3.11 tools/walking/export_web.py .preview/walk
+node scripts/check-walk-web.mjs
+```
+
+Search → Plan a trip opens the on-device planner. Choose a starting place or use a current location fix. Selecting a building in Search or requesting directions from the expanded stop board also opens it. Map previews use the existing basemap and attribution. Closing them restores the route tracker. The ignored public/walking-v1.json file loads on demand in the private build. Failure leaves the tracker usable. Retain © OpenStreetMap contributors and ODbL attribution and review distribution requirements before sharing data.
+
+The reviewed export contains 349 named buildings on five campuses (34 with a mapped shared entrance node) and 22 matched stop approaches. Other building points come from the nearby outside path, within 35 m, and stop paths end within 12 m of the matched platform. These are approximate endpoints. Straight-line gaps are excluded from the path and walking time. GPS fixes need accuracy within 45 m and a mapped segment within 35 m. A* and multi-target Dijkstra agree on all 462 ordered stop pairs, 218 connected and 244 without a path in this extract. Never bridge a gap with a straight-line direction. Travel times use the 3D.6D speed assumptions. Neither road crossings nor building access have been field-verified. The index is 416,838 bytes gzipped locally. No renderer, AWS or provider polls are involved in generation or route calculation.

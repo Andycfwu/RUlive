@@ -1,4 +1,5 @@
 "use client";
+import type { Preview } from "./places";
 import { pathFor } from "./geometry";
 import { useEffect, useRef, useState } from "react";
 import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
@@ -18,6 +19,7 @@ function routeBounds(index: number) {
   return bounds;
 }
 type Props = {
+  preview?: Preview;
   buses: Vehicle[];
   clockOffset: number;
   dark: boolean;
@@ -32,7 +34,7 @@ export default function MapView(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<GLMap>();
   const [error, setError] = useState(false);
-  const { dark, visible, stop, user, focus } = props;
+  const { dark, visible, stop, user, focus, preview } = props;
   const firstPositions = useRef<(() => void) | null>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -134,7 +136,7 @@ export default function MapView(props: Props) {
     }
   }, [map, visible, stop]);
   useEffect(() => {
-    if (!map) return;
+    if (!map || preview) return;
     function paint() {
       if (!map || map.getSource("routes")) return;
       map.addSource("routes", {
@@ -177,10 +179,89 @@ export default function MapView(props: Props) {
         map.removeSource("routes");
       }
     };
-  }, [map, visible, dark]);
+  }, [map, visible, dark, preview]);
+  useEffect(() => {
+    if (!map || !preview) return;
+    const m = map;
+    const legs = preview.legs.filter((leg) => leg.path.length > 1);
+    if (!legs.length) return;
+    const bounds = new LngLatBounds();
+    for (const leg of legs) for (const point of leg.path) bounds.extend(point);
+    function paintTrip() {
+      if (m.getSource("trip")) return;
+      m.addSource("trip", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: legs.map((leg) => ({
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: leg.path },
+            properties: {
+              bus: !!leg.color,
+              color: leg.color ?? (dark ? "#82c8ff" : "#1553aa"),
+            },
+          })),
+        },
+      });
+      for (const bus of [true, false])
+        for (const edge of [true, false]) {
+          m.addLayer({
+            id: "trip-" + bus + "-" + edge,
+            source: "trip",
+            type: "line",
+            filter: ["==", ["get", "bus"], bus],
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": edge
+                ? dark
+                  ? "#142433"
+                  : "white"
+                : ["get", "color"],
+              "line-width": edge ? 8 : 5,
+              ...(!bus && !edge ? { "line-dasharray": [0.2, 1.65] } : {}),
+            },
+          });
+        }
+    }
+    m.on("style.load", paintTrip);
+    if (m.getStyle()?.layers) paintTrip();
+    const pins = [legs[0].path[0], legs.at(-1)!.path.at(-1)!].map((p, i) => {
+      const el = document.createElement("div");
+      el.className = "trip-marker";
+      el.textContent = i ? "B" : "A";
+      return new Marker({ element: el }).setLngLat(p).addTo(m);
+    });
+    function fit() {
+      const width = m.getContainer().clientWidth,
+        height = m.getContainer().clientHeight;
+      m.fitBounds(bounds, {
+        padding: {
+          left: width >= 800 ? 435 : 40,
+          right: 40,
+          top: Math.min(114, height * 0.29),
+          bottom: Math.min(width >= 800 ? 60 : 150, height * 0.35),
+        },
+        duration: 0,
+        maxZoom: 17,
+      });
+    }
+    fit();
+    m.on("resize", fit);
+    return () => {
+      m.off("resize", fit);
+      m.off("style.load", paintTrip);
+      for (const pin of pins) pin.remove();
+      for (const bus of [true, false])
+        for (const edge of [true, false]) {
+          const id = "trip-" + bus + "-" + edge;
+          if (m.getLayer(id)) m.removeLayer(id);
+        }
+      if (m.getSource("trip")) m.removeSource("trip");
+    };
+  }, [map, preview, dark]);
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || preview) return;
     function fit() {
       if (!map) return;
       const desktop = innerWidth >= 800;
@@ -230,7 +311,7 @@ export default function MapView(props: Props) {
       map.off("movestart", cancelFit);
       map.off("resize", fit);
     };
-  }, [map, visible, stop, focus]);
+  }, [map, visible, stop, focus, preview]);
   const fleet = useRef(new Map<string, { marker: Marker; motion: Motion }>());
   useEffect(() => {
     const markers = fleet.current;
