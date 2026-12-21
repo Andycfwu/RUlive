@@ -60,6 +60,9 @@ export function relevant(
   );
 }
 export type Reminder = { key: string; title: string; text: string };
+export function leaveKey(event: Occurrence) {
+  return "leave-" + event.lesson.id + "-" + event.at;
+}
 export function leaveReminder(
   event: Occurrence,
   plan: Plan | undefined,
@@ -81,7 +84,7 @@ export function leaveReminder(
       : "Schedule estimate"
     : "Walking estimate";
   return {
-    key: "leave-" + event.lesson.id + "-" + event.at,
+    key: leaveKey(event),
     title: "Leave now for " + event.lesson.name,
     text: [lines, basis].filter(Boolean).join(" · "),
   };

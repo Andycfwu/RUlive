@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Timetable } from "../core/timetable.ts";
+import { Timetable, nextExpiry } from "../core/timetable.ts";
 import {
   eastern,
   serviceStart,
@@ -125,4 +125,19 @@ test("a canceled trip or skipped visit cannot be silently restored from the time
     { route: "B" },
   ])
     assert.equal(service({ notices: [{ ...n, ...override }] }).runs.length, 1);
+});
+
+test("a younger snapshot cannot prolong an older call or service change", () => {
+  const feed = {
+    timestamp: now - 15,
+    notices: [{ time: now - 87 }, { time: now - 200 }, { time: NaN }],
+    updates: [
+      ["x", null, [0, 1, now + 120, now - 70, 1, 2, now + 300, now - 50]],
+    ],
+  };
+  assert.equal(nextExpiry(feed, now), now + 3);
+  assert.equal(nextExpiry(feed, now + 3), now + 20);
+  assert.equal(nextExpiry(feed, now + 20), now + 40);
+  assert.equal(nextExpiry(feed, now + 40), now + 75);
+  assert.equal(nextExpiry(feed, now + 75), undefined);
 });

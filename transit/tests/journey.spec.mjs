@@ -162,13 +162,13 @@ test("fresh on-device planner merges a specific fixture, labels it and excludes 
   const [r, next] = middayLX();
   const feed = {
     timestamp: instant,
-    now: instant,
+    now: instant + 0.375,
     version: network.sha256,
     updates: [
       [
         r.id,
         r.date,
-        [1, 1, instant + 440, instant, 14, 4, instant + 1370, instant],
+        [1, 1, instant + 440, instant - 87, 14, 4, instant + 1370, instant],
       ],
     ],
     notices: [
@@ -192,6 +192,12 @@ test("fresh on-device planner merges a specific fixture, labels it and excludes 
   expect(calls).toBe(0);
   await destination(page);
   await expect(flightPlan(page)).toContainText("12:07 PM · TripShot arrival");
+  await expect(flightPlan(page)).toContainText("12:22 PM · TripShot arrival");
+  await expect(page.locator(".trip-changes")).toContainText("Trip canceled");
+  expect(calls).toBe(1);
+  await expect(flightPlan(page)).toContainText("Scheduled boarding", {
+    timeout: 4300,
+  });
   await expect(flightPlan(page)).toContainText("12:22 PM · TripShot arrival");
   await expect(page.locator(".trip-changes")).toContainText("Trip canceled");
   expect(calls).toBe(1);

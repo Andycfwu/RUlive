@@ -199,7 +199,7 @@ test("service disruptions appear only for subscribed stops or lines and stay off
       route: id,
       pattern: r.pattern,
       trip: r.id,
-      time: instant,
+      time: id === "LX" ? instant - 85 : instant,
       serviceDate: r.date,
     };
   });
@@ -209,7 +209,7 @@ test("service disruptions appear only for subscribed stops or lines and stay off
     return r.fulfill({
       json: {
         timestamp: instant,
-        now: instant,
+        now: instant + 0.25,
         version: network.sha256,
         updates: [],
         notices,
@@ -231,6 +231,10 @@ test("service disruptions appear only for subscribed stops or lines and stay off
   await tap(page, "Close");
   await expect(page.locator(".alert-banner")).toContainText("LX ·");
   await expect(page.locator(".alert-banner")).not.toContainText("B ·");
+  expect(requests).toBe(1);
+  // A new feed header cannot extend the older LX cancellation. B remains
+  // fresh but the rider has not subscribed to it.
+  await expect(page.locator(".alert-banner")).toHaveCount(0, { timeout: 6000 });
   expect(requests).toBe(1);
 });
 test("unavailable storage leaves the tracker and temporary favorites usable", async ({

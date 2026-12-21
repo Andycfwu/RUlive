@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import { horizon } from "../core/journey";
 import {
   upcoming,
   relevant,
+  leaveKey,
   leaveReminder,
   type Occurrence,
   type Reminder,
@@ -24,17 +25,21 @@ function Leave({
   source,
   session,
   push,
+  remove,
 }: {
   event: Occurrence;
   source: Source;
   session: Session;
   push: (r: Reminder) => void;
+  remove: (key: string) => void;
 }) {
   const { plan } = useAdvice(source, event.lesson, session, event.deadline);
   const reminder = leaveReminder(event, plan, session.now);
+  const key = leaveKey(event);
   useEffect(() => {
     if (reminder) push(reminder);
-  }, [reminder?.key, reminder?.text, push]);
+    else remove(key);
+  }, [key, reminder?.title, reminder?.text, push, remove]);
   return null;
 }
 type Props = {
@@ -80,7 +85,15 @@ export default function Alerts({ value, fix, blocked, onOpen }: Props) {
       if (document.hidden) return;
       const at = Date.now() / 1000;
       for (const [key, expiry] of shown) if (at > expiry) shown.delete(key);
-      if (shown.has(r.key)) return;
+      if (shown.has(r.key)) {
+        // A revised itinerary can change the route or estimate while the
+        // original banner is visible. Never send a duplicate notification.
+        if (r.key.startsWith("leave-"))
+          setQueue((q) =>
+            q.map((item) => (item.key === r.key ? { ...item, ...r } : item)),
+          );
+        return;
+      }
       shown.set(r.key, at + 3 * 3600);
       setQueue((q) =>
         [...q.filter((x) => x.expiry > at), { ...r, expiry: at + 45 }].slice(
@@ -100,34 +113,43 @@ export default function Alerts({ value, fix, blocked, onOpen }: Props) {
     },
     [],
   );
-  useEffect(() => {
-    if (!changes || !table || !feed) return;
+  const remove = useCallback((key: string) => {
+    setQueue((q) =>
+      q.some((x) => x.key === key) ? q.filter((x) => x.key !== key) : q,
+    );
+  }, []);
+  const serviceReminders = useMemo(() => {
+    if (!changes || !table || !feed) return [];
     const current = table.service(now, now + horizon, now, feed);
-    for (const n of relevant(current.changes, value.stars, stops)) {
-      push({
-        key: ["service", n.trip, n.date, n.kind, n.sequence, n.stops[0]].join(
-          "-",
-        ),
-        title: "Service change",
-        text: changeText(n),
-      });
-    }
-  }, [changes, feed, table, value.stars, now, push]);
+    return relevant(current.changes, value.stars, stops).map((n) => ({
+      key: ["service", n.trip, n.date, n.kind, n.sequence, n.stops[0]].join(
+        "-",
+      ),
+      title: "Service change",
+      text: changeText(n),
+    }));
+  }, [changes, feed, table, value.stars, now]);
+  useEffect(() => {
+    for (const message of serviceReminders) push(message);
+  }, [serviceReminders, push]);
   const alert = queue.find(
     (q) =>
       q.expiry > Date.now() / 1000 &&
       (q.key.startsWith("service-")
-        ? changes &&
-          feed &&
-          feed.notices.some((n) => q.key.startsWith("service-" + n.trip + "-"))
-        : due.some((e) => "leave-" + e.lesson.id + "-" + e.at === q.key)),
+        ? serviceReminders.some((m) => m.key === q.key)
+        : due.some((e) => leaveKey(e) === q.key)),
   );
-  const dismiss = () => setQueue((q) => q.filter((x) => x.key !== alert?.key));
+  const dismiss = () => {
+    if (alert) remove(alert.key);
+  };
   return (
     <>
       {walking.router &&
         due.map((event) => (
-          <Leave key={event.lesson.id} {...{ event, source, session, push }} />
+          <Leave
+            key={event.lesson.id}
+            {...{ event, source, session, push, remove }}
+          />
         ))}
       {!blocked && alert && (
         <div className="notice alert-banner" role="status">

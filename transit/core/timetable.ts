@@ -53,8 +53,28 @@ type Update = {
   date: string | null;
 };
 type Info = { updates: Update[]; notices: Disruption[] };
+export const observationLifetime = 90;
 export function freshSample(time: number, now: number) {
-  return Number.isFinite(time) && time > now - 90 && time <= now + 15;
+  return (
+    Number.isFinite(time) &&
+    time > now - observationLifetime &&
+    time <= now + 15
+  );
+}
+
+// An individual GPS-based estimate or skipped call can be older than
+// the enclosing feed. Retire each observation even if the next read fails.
+export function nextExpiry(feed: PlanningFeed, now: number) {
+  if (!freshSample(feed.timestamp, now)) return;
+  let expiry = feed.timestamp + observationLifetime;
+  const consider = (time: number) => {
+    if (freshSample(time, now))
+      expiry = Math.min(expiry, time + observationLifetime);
+  };
+  for (const n of feed.notices) consider(n.time);
+  for (const [, , calls] of feed.updates)
+    for (let i = 3; i < calls.length; i += 4) consider(calls[i]);
+  return expiry;
 }
 function byTrip(feed: PlanningFeed, now: number) {
   const byId = new Map<string, Info>();

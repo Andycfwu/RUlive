@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import type { PlanningFeed } from "../core/planningFeed";
-import { freshSample, Timetable } from "../core/timetable";
+import {
+  freshSample,
+  nextExpiry,
+  observationLifetime,
+  Timetable,
+} from "../core/timetable";
 import network from "./gtfs.json";
 import { routes, stops } from "./network";
 
@@ -43,6 +48,7 @@ async function refresh() {
     if (controller.signal.aborted) return;
     if (
       feed.version !== network.sha256 ||
+      !Number.isFinite(feed.now) ||
       !freshSample(feed.timestamp, feed.now) ||
       !Array.isArray(feed.updates) ||
       !feed.updates.every(
@@ -65,7 +71,11 @@ async function refresh() {
       publish({ feed, received });
   } catch {
     // A missed poll doesn't restore a canceled trip while its notice is fresh.
-    if (!controller.signal.aborted && current && elapsed(current) >= 90)
+    if (
+      !controller.signal.aborted &&
+      current &&
+      elapsed(current) >= observationLifetime
+    )
       publish();
   } finally {
     if (controller === request) {
@@ -95,7 +105,7 @@ function remaining() {
         0,
         Math.min(
           15000 - (performance.now() - current.received),
-          1000 * (90 - elapsed(current)),
+          1000 * (observationLifetime - elapsed(current)),
         ),
       )
     : 0;
@@ -147,7 +157,7 @@ export function usePlanner(enabled: boolean) {
     }
     const tick = window.setInterval(() => {
       if (document.hidden) return;
-      if (current && elapsed(current) >= 90) publish();
+      if (current && elapsed(current) >= observationLifetime) publish();
       advance((n) => n + 1);
     }, 5000);
     return () => {
@@ -160,7 +170,10 @@ export function usePlanner(enabled: boolean) {
     };
   }, [enabled, table]);
   const active =
-    enabled && sample && sample === current && elapsed(sample) < 90
+    enabled &&
+    sample &&
+    sample === current &&
+    elapsed(sample) < observationLifetime
       ? sample
       : undefined;
   const now = Math.ceil(
@@ -168,10 +181,30 @@ export function usePlanner(enabled: boolean) {
       ? active.feed.now + (performance.now() - active.received) / 1000
       : Date.now() / 1000,
   );
+  // The regular countdown tick is deliberately coarse. Do not wait for it
+  // to retire older calls inside a still-fresh snapshot.
+  useEffect(() => {
+    if (!active) return;
+    const expiry = nextExpiry(active.feed, now);
+    if (expiry === undefined) return;
+    const deadline = active.received + 1000 * (expiry - active.feed.now);
+    const id = window.setTimeout(
+      () => {
+        if (current !== active) return;
+        if (elapsed(active) >= observationLifetime) publish();
+        else advance((n) => n + 1);
+      },
+      Math.max(1, Math.ceil(deadline - performance.now())),
+    );
+    return () => window.clearTimeout(id);
+  }, [active, now]);
   return {
     table,
     now,
-    feed: active?.feed,
+    feed:
+      active && freshSample(active.feed.timestamp, now)
+        ? active.feed
+        : undefined,
     failed,
     retry: () => retry((i) => i + 1),
   };
