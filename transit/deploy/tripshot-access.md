@@ -1,6 +1,6 @@
 # Private TripShot cutover
 
-Pending as of December 20, 2026 in New Jersey. The deployed demo remains synthetic. A request was sent to Rutgers DOTS. An acknowledgement or ticket number does not grant access.
+The owner opted into a private live test on December 20, 2026 (New Jersey time) while the Rutgers DOTS request remains pending. The case receipt does not grant permission. The test carries an unresolved terms-of-use risk. No public rollout is authorized.
 
 - [Rutgers Transportation](https://ipo.rutgers.edu/transportation/new-transit-tracking-tripshot) identifies the official rider service. The [TripShot terms](https://tripshot.com/terms-of-service) limit personal use and restrict copying and automated access in sections 4.1, 4.2 and 8.4. Whether separate feed terms authorize this integration remains unresolved.
 - The [Transitland catalog](https://github.com/transitland/transitland-atlas/blob/main/feeds/tripshot.com.dmfr.json) lists the Rutgers static and real-time endpoints without a Rutgers-specific license. The previously downloaded archive has no license file. Public reachability alone does not establish permission.
@@ -9,10 +9,24 @@ Pending as of December 20, 2026 in New Jersey. The deployed demo remains synthet
 
 One noncommercial private server for the owner's devices. Store the schedule and route geometry from the Rutgers TripShot GTFS ZIP. Poll vehiclePosition and tripUpdate every 15 seconds each, cache current results for up to 90 seconds and show normalized positions and arrivals privately. No public service, alerts ingestion, historical storage or redistribution API.
 
-## Before enabling the worker
+## Verify and stop the private test
 
-1. Obtain applicable feed terms or written authorization from the responsible provider. Verify schedule storage, refresh and polling limits, attribution, caching and display. Confirm whether separate TripShot approval is needed. Keep correspondence and credentials outside Git.
-2. Compare the approved scope with the worker, Redis expiry and UI. Resolve any differences before enabling downloads or collection. Restrict Tailscale access to approved devices.
-3. Follow the [reviewed schedule build](../README.md#optional-approved-schedule-build). Verify the exact digest, effective dates, stop coverage and rollback image. Preserve the private tunnel and HTTPS settings. Never run a second collector during the switch.
-4. Verify monitor readiness, matching schedule versions, fresh GPS and ETA timestamps, route selection and private HTTPS on the phone. Compare an active route with the official app during service. Distinguish empty service from an outage. Never substitute simulated results for missing live observations.
-5. If validation fails, stop collection. Restore only the explicitly labeled demo using the original synthetic Compose configuration and verify the DEMO label before reuse.
+The Ohio host runs one worker. The web app reads shared data only. The live image uses the [reviewed schedule build](../README.md#optional-approved-schedule-build). The live worker, API and web containers have automatic restart disabled. Check them after any host restart. Keep the operator opt-in out of Git.
+
+With the private tunnel open, run `node scripts/check-live.mjs <schedule-sha256> [stop-id]` from transit. The default stop is Livingston Plaza (10071). The check reads the deployed app, verifies both polling responses against the schedule, then waits for updated GPS and stop predictions over SSE. Empty lists are valid when the feeds advance. A timeout warrants checking the monitor and source timestamps. This check cannot establish prediction accuracy.
+
+From the live release's transit directory on the host, use the existing digest and retrieval date in release.env.
+
+```sh
+sudo docker compose --env-file release.env -f compose.yaml -f compose.live.yaml exec -T api node scripts/monitor.mjs
+```
+
+Stop collection if access is denied, the provider objects or the deployed scope exceeds confirmed terms. To take down the live stack and clear its in-memory cache, run the following from the same directory.
+
+```sh
+sudo docker compose --env-file release.env -f compose.yaml -f compose.live.yaml down
+```
+
+For rollback, switch to the previous synthetic release's transit directory and run `sudo docker compose up --no-build -d --wait`. Verify the DEMO badge and run `node scripts/check-stack.mjs` through the tunnel. Never mix live and synthetic feeds or run a second collector.
+
+Review any provider response against schedule storage, refresh, polling limits, attribution, caching and private display. Keep correspondence outside Git. Public distribution requires a separate review.
