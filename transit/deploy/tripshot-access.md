@@ -11,7 +11,7 @@ One noncommercial private server for the owner's devices. Store the schedule and
 
 ## Verify and stop the private test
 
-The Ohio host runs one worker. The web app reads shared data only. The live image uses the [reviewed schedule build](../README.md#optional-approved-schedule-build). The live worker, API and web containers have automatic restart disabled. Check them after any host restart. Keep the operator opt-in out of Git.
+The Ohio host runs one worker. The web app reads shared data only. The live image uses the [reviewed schedule build](../README.md#optional-approved-schedule-build). The [Ohio watchdog](operations.md) handles boot and recovery independently of Docker restart policies. Keep the operator opt-in out of Git.
 
 With the private tunnel open, run `node scripts/check-live.mjs <schedule-sha256> [stop-id]` from transit. The default stop is Livingston Plaza (10071). The check reads the deployed app, verifies both polling responses against the schedule, then waits for updated GPS and stop predictions over SSE. Empty lists are valid when the feeds advance. A timeout warrants checking the monitor and source timestamps. This check cannot establish prediction accuracy.
 
@@ -21,9 +21,10 @@ From the live release's transit directory on the host, use the existing digest a
 sudo docker compose --env-file release.env -f compose.yaml -f compose.live.yaml exec -T api node scripts/monitor.mjs
 ```
 
-Stop collection if access is denied, the provider objects or the deployed scope exceeds confirmed terms. To take down the live stack and clear its in-memory cache, run the following from the same directory.
+Stop collection if access is denied, the provider objects or the deployed scope exceeds confirmed terms. Disable the watchdog first. To take down the live stack and clear its in-memory cache, run the following from the same directory.
 
 ```sh
+sudo systemctl disable --now rulive-watch
 sudo docker compose --env-file release.env -f compose.yaml -f compose.live.yaml down
 ```
 

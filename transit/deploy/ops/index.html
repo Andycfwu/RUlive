@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Transit · Ohio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --line: #30353e;
+      --dim: #adb6c3;
+      --green: #70e2b1;
+      --warn: #ffc576;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #101216;
+      color: #f3f5f8;
+      margin: auto;
+      max-width: 990px;
+      padding: 28px 5% 60px;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header,
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: center;
+    }
+    header {
+      font-size: 12px;
+      letter-spacing: 0.13em;
+      font-weight: 650;
+      color: var(--dim);
+    }
+    header b {
+      color: #ff687c;
+    }
+    h1 {
+      font-size: clamp(28px, 5vw, 41px);
+      letter-spacing: -0.04em;
+      margin: 32px 0 0;
+    }
+    h2 {
+      font-size: 17px;
+      margin: 28px 0 12px;
+    }
+    p {
+      margin: 4px 0;
+      color: var(--dim);
+    }
+    #status,
+    .bad {
+      color: var(--warn);
+    }
+    #status.good,
+    .good {
+      color: var(--green);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .grid div,
+    section {
+      background: #191d24;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 16px;
+    }
+    small,
+    time {
+      font-size: 13px;
+      color: var(--dim);
+    }
+    strong {
+      display: block;
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    #strip {
+      display: flex;
+      gap: 2px;
+      height: 34px;
+      margin: 14px 0 6px;
+    }
+    i {
+      flex: 1;
+      background: var(--line);
+      border-radius: 2px;
+    }
+    i.up {
+      background: var(--green);
+    }
+    i.down {
+      background: var(--warn);
+    }
+    .row {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .row:last-child {
+      border: 0;
+    }
+    time {
+      white-space: nowrap;
+    }
+    #issues {
+      color: var(--warn);
+    }
+    #events .row {
+      align-items: baseline;
+      justify-content: flex-start;
+    }
+    @media (max-width: 680px) {
+      .grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      body {
+        padding: 22px 16px;
+      }
+      #strip {
+        gap: 1px;
+      }
+    }
+  </style>
+  <header><b>RULIVE / TRANSIT</b> OHIO · PRIVATE</header>
+  <main>
+    <h1 id="status" role="status">Checking services…</h1>
+    <p id="stamp"></p>
+    <p id="issues"></p>
+    <div id="feeds" class="grid"></div>
+    <h2>Last hour</h2>
+    <section>
+      <div id="strip" aria-label="Health by minute"></div>
+      <small id="legend">Green healthy · Amber issue · Gray no sample</small>
+    </section>
+    <p id="probe"></p>
+    <h2>Host resources</h2>
+    <div class="grid" id="resources"></div>
+    <h2>Services</h2>
+    <section id="services"></section>
+    <h2>Recent events</h2>
+    <section id="events"></section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const node = (tag, text, cls = "") => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      e.className = cls;
+      return e;
+    };
+    function card(title, value, note) {
+      const box = node("div", "");
+      box.append(
+        node("small", title),
+        node("strong", value ?? "—"),
+        node("small", note),
+      );
+      return box;
+    }
+    const clock = (t) => new Date(t * 1000).toLocaleTimeString();
+    function render(d) {
+      const now = Date.now() / 1000;
+      if (now - d.time > 50 || d.time - now > 30) throw Error("Stale");
+      const good = !d.problems.length;
+      $("status").className = good ? "good" : "";
+      $("status").textContent = good
+        ? "All systems healthy"
+        : "Attention needed";
+      $("stamp").textContent =
+        "Sampled " + clock(d.time) + " · Refreshes every 15s";
+      $("issues").textContent = d.problems.join(" · ");
+      const feed = (title, f) =>
+        card(
+          title,
+          f.count,
+          f.timestamp
+            ? "Feed age " + Math.max(0, Math.round(d.time - f.timestamp)) + "s"
+            : "No recent data",
+        );
+      const h = d.host;
+      $("feeds").replaceChildren(
+        feed("Buses", d.feeds.buses),
+        feed("Predictions", d.feeds.arrivals),
+        card("Open streams", d.streams, "SSE connections"),
+        card("Redis memory", h.redis, "MiB used"),
+      );
+      const pct = (n) => (n == null ? "—" : n + "%");
+      $("probe").textContent =
+        h.latency == null
+          ? "Vehicle API unavailable"
+          : "Vehicle API · " + h.latency + " ms via loopback";
+      $("resources").replaceChildren(
+        card("CPU", pct(h.cpu), "Sample interval"),
+        card("Memory", pct(h.ram), "RAM used"),
+        card("Storage", pct(h.disk), "Disk used"),
+        card(
+          "Uptime",
+          h.uptime == null ? "—" : Math.floor(h.uptime / 3600) + "h",
+          "Since host boot",
+        ),
+      );
+      const bins = Array(60).fill(null);
+      for (const [t, ok] of d.history) {
+        const i = 59 - Math.floor((d.time - t) / 60);
+        if (i >= 0 && i < 60) bins[i] = Math.min(ok, bins[i] ?? 1);
+      }
+      $("strip").replaceChildren(
+        ...bins.map((v, i) => {
+          const bar = node("i", "", v === null ? "" : v ? "up" : "down");
+          bar.title =
+            clock(d.time - (59 - i) * 60) +
+            " · " +
+            (v === null ? "No sample" : v ? "Healthy" : "Issue");
+          return bar;
+        }),
+      );
+      $("services").replaceChildren(
+        ...Object.entries(d.services).map(([name, s]) => {
+          const row = node("div", name.toUpperCase(), "row");
+          row.append(
+            node("span", s.status, s.status === "healthy" ? "good" : "bad"),
+          );
+          return row;
+        }),
+      );
+      $("events").replaceChildren(
+        ...d.events.map(([t, msg]) => {
+          const row = node("div", "", "row");
+          const label = new Date(t * 1000).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          row.append(node("time", label), node("span", msg));
+          return row;
+        }),
+      );
+    }
+    async function refresh() {
+      try {
+        const r = await fetch("health.json?t=" + Date.now(), {
+          cache: "no-store",
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!r.ok) throw Error();
+        render(await r.json());
+      } catch {
+        $("status").className = "";
+        $("status").textContent = "Monitoring unavailable";
+        $("stamp").textContent =
+          "Missing or stale sample. Retrying automatically.";
+        for (const id of [
+          "issues",
+          "services",
+          "feeds",
+          "probe",
+          "resources",
+          "strip",
+          "events",
+        ])
+          $(id).replaceChildren();
+      } finally {
+        setTimeout(refresh, 15000);
+      }
+    }
+    refresh();
+  </script>
+</html>

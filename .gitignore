@@ -83,3 +83,7 @@ vendor/
 !/transit/deploy/
 !/transit/deploy/nginx.conf
 !/transit/deploy/*.md
+!/transit/deploy/ops/
+!/transit/deploy/ops/*.py
+!/transit/deploy/ops/*.service
+!/transit/deploy/ops/index.html
