@@ -8,17 +8,23 @@ export type Vehicle = Trip & {
   point: Point;
   time: number;
 };
-export type Prediction = Trip & {
-  stop: string;
+type Occurrence = Trip & {
   trip: string;
-  at: number;
   time: number;
+  serviceDate?: string;
+  sequence?: number;
+};
+export type Disruption = Occurrence &
+  ({ kind: "canceled" } | { kind: "skipped"; stop: string });
+export type Prediction = Occurrence & {
+  stop: string;
+  at: number;
   id: string | null;
   label: string | null;
 };
 export type Feeds = { buses: Vehicle; arrivals: Prediction };
-export type Snapshot<K extends keyof Feeds> = { timestamp: number } & Record<
-  K,
-  Feeds[K][]
->;
+export type Snapshot<K extends keyof Feeds> = {
+  timestamp: number;
+  notices?: Disruption[];
+} & Record<K, Feeds[K][]>;
 export type ResponseData<K extends keyof Feeds> = Snapshot<K> & { now: number };

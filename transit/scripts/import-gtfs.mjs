@@ -210,6 +210,15 @@ for (const [id, c] of service) {
     active ? days.add(date) : days.delete(date);
   dates.set(id, days);
 }
+// Services may also be defined entirely by additions in calendar_dates.
+for (const [id, changes] of exceptions)
+  if (!dates.has(id))
+    dates.set(
+      id,
+      new Set(
+        [...changes].filter(([, active]) => active).map(([date]) => date),
+      ),
+    );
 // Index by Eastern service date, represented as a UTC day number to
 // avoid DST gaps. Repeated service windows share a single pair of times.
 function calendar(spans) {
@@ -307,6 +316,54 @@ const geometry = paths.map((points) => {
   );
   return encoded;
 });
+// The browser requests this independently when planning a trip. The day
+// numbers are Eastern calendar labels. GTFS seconds can extend past midnight.
+const serviceIndex = new Map();
+const days = [];
+const runs = [];
+const byName = new Map(network.map((r, i) => [r.id, i]));
+for (const { trip_id, service_id } of trips.values()) {
+  if (!serviceIndex.has(service_id)) {
+    const labels = [...dates.get(service_id)]
+      .sort()
+      .map(
+        (label) =>
+          Date.parse(label.replace(/^(....)(..)(..)$/, "$1-$2-$3")) / 86400000,
+      );
+    assert(labels.every(Number.isInteger), "Invalid service date");
+    serviceIndex.set(service_id, days.push(labels) - 1);
+  }
+  const { route, pattern } = tripIndex.get(trip_id);
+  const times = [];
+  let last = 0;
+  for (const c of calls.get(trip_id)) {
+    const arrive = seconds(c.arrival_time),
+      leave = seconds(c.departure_time);
+    assert(
+      last <= arrive && arrive <= leave && leave < 48 * 3600,
+      "Review stop times",
+    );
+    last = leave;
+    // By-arrangement or unsupported pickup and drop-off are never assumed.
+    const allowed = (field) => !field || field === "0";
+    const flags =
+      Number(allowed(c.pickup_type)) | (Number(allowed(c.drop_off_type)) << 1);
+    times.push(Number(c.stop_sequence), arrive, leave, flags);
+  }
+  runs.push([
+    trip_id,
+    byName.get(route),
+    pattern,
+    serviceIndex.get(service_id),
+    times,
+  ]);
+}
+const timetable = { schema: 1, version: snapshot.sha256, days, runs };
+mkdirSync("public", { recursive: true });
+const scheduleFile = "public/timetable-v1.json";
+writeFileSync(scheduleFile + ".tmp", JSON.stringify(timetable));
+renameSync(scheduleFile + ".tmp", scheduleFile);
+
 writeFileSync("app/geometry.json.tmp", JSON.stringify(geometry));
 renameSync("app/geometry.json.tmp", "app/geometry.json");
 mkdirSync(".gtfs", { recursive: true });

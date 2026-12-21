@@ -9,15 +9,25 @@ type Patch = {
 };
 export function atStop(board: Board | null, stop: string | null): Board | null {
   if (!board || !stop) return board;
+  const { notices: _notices, ...scoped } = board;
   return {
-    ...board,
+    ...scoped,
     arrivals: board.arrivals.filter((row) => row.stop === stop),
   };
 }
 // Trip + pattern + stop + vehicle identifies reusable metadata. The new order
 // replaces the old one, including removals and repeated calls at a terminal.
 const identity = (r: Prediction) =>
-  JSON.stringify([r.route, r.pattern, r.stop, r.trip, r.id, r.label]);
+  JSON.stringify([
+    r.route,
+    r.pattern,
+    r.stop,
+    r.trip,
+    r.id,
+    r.label,
+    r.sequence,
+    r.serviceDate,
+  ]);
 export function patch(before: Board, after: Board): Patch {
   const index = new Map(before.arrivals.map((r, i) => [identity(r), i]));
   return {

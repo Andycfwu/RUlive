@@ -1,3 +1,4 @@
+import { atStop } from "../../../core/patch";
 import { validStop } from "../../../server/stop.mjs";
 import { readFeed } from "../../../server/snapshot.mjs";
 import { createReader } from "../../../server/arrivals.mjs";
@@ -9,17 +10,7 @@ export async function GET(request: Request) {
     const stop = request.headers.get("x-transit-stop");
     if (!validStop(stop)) return new Response(null, { status: 400, headers });
     const data = await readFeed("arrivals", read);
-    return Response.json(
-      stop
-        ? {
-            ...data,
-            arrivals: data.arrivals.filter(
-              (r: { stop: string }) => r.stop === stop,
-            ),
-          }
-        : data,
-      { headers },
-    );
+    return Response.json(atStop(data, stop), { headers });
   } catch (error) {
     console.warn(
       "TripShot arrivals unavailable",

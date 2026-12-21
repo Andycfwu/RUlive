@@ -227,3 +227,25 @@ test("stream admission limit rejects excess clients without breaking polling", a
   assert.equal(res.headers.get("retry-after"), "15");
   assert.equal((await get("/v1/snapshot")).status, 200);
 });
+
+test("trip disruptions survive Redis and remain off stop-specific SSE", async (t) => {
+  const stamp = now() - 2;
+  const notice = {
+    kind: "canceled",
+    route: "LX",
+    trip: "abc",
+    time: stamp,
+    pattern: 0,
+  };
+  const { open, get } = await setup(t, async (store) =>
+    store.write("arrivals", {
+      timestamp: stamp,
+      arrivals: [],
+      notices: [notice],
+    }),
+  );
+  const full = await (await get("/v1/snapshot")).json();
+  assert.deepEqual(full.arrivals.notices, [notice]);
+  const scoped = await open("?stop=10071");
+  assert.equal((await scoped.next()).data.arrivals.notices, undefined);
+});

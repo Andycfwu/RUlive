@@ -42,6 +42,9 @@ export function current<K extends keyof Feeds>(
   if (!fresh(result.timestamp, now)) throw new Error("Expired snapshot");
   return {
     ...result,
+    ...(result.notices
+      ? { notices: result.notices.filter((n) => fresh(n.time, now)) }
+      : {}),
     now,
     [key]: result[key].filter(
       (v) => fresh(v.time, now) && (!("at" in v) || v.at > now),

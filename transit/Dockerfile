@@ -11,8 +11,9 @@ COPY . .
 ARG GTFS_SHA256=synthetic
 ARG GTFS_RETRIEVED
 RUN --mount=type=bind,from=schedule,target=/schedule \
-    if [ "$GTFS_SHA256" = synthetic ]; then node scripts/synthetic-network.mjs; \
-    else test -n "$GTFS_RETRIEVED" && test "$(sha256sum /schedule/candidate.zip | cut -d' ' -f1)" = "$GTFS_SHA256" && node scripts/import-gtfs.mjs /schedule/candidate.zip; fi
+    if [ "$GTFS_SHA256" = synthetic ]; then mkdir -p public && node scripts/synthetic-network.mjs; \
+    else test -n "$GTFS_RETRIEVED" && test "$(sha256sum /schedule/candidate.zip | cut -d' ' -f1)" = "$GTFS_SHA256" && node scripts/import-gtfs.mjs /schedule/candidate.zip && \
+        if [ -f /schedule/walking-v1.json ]; then install -m 0644 /schedule/walking-v1.json public/walking-v1.json; fi; fi
 RUN npm run build && rm -rf .next/cache
 
 FROM deps AS prod
@@ -23,6 +24,7 @@ ENV NODE_ENV=production TRANSIT_SHARED_ONLY=1
 COPY --from=prod /srv/transit/node_modules ./node_modules
 COPY package.json next.config.mjs ./
 COPY --from=build /srv/transit/.next ./.next
+COPY --from=build /srv/transit/public ./public
 COPY --from=build /srv/transit/app/gtfs.json ./app/
 COPY --from=build /srv/transit/.gtfs/trips.json ./.gtfs/
 COPY core ./core

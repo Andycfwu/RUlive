@@ -77,3 +77,38 @@ test("cache drops passed events and stale rows", async () => {
   }));
   assert.equal((await read()).arrivals.length, 1);
 });
+
+test("match a canceled run and a skipped call without hiding another occurrence", () => {
+  const dated = { tripId, startDate: "20261218" };
+  const board = normalize(
+    encode([
+      {
+        trip: dated,
+        stopTimeUpdate: [
+          { ...call, stopSequence: 4 },
+          { ...call, stopSequence: 4, scheduleRelationship: 1 },
+          { ...call, arrival: { time: 1300 }, stopSequence: 7 },
+        ],
+      },
+      { trip: { tripId: second, scheduleRelationship: 3 } },
+      {
+        trip: { tripId: second },
+        stopTimeUpdate: [{ ...call, arrival: { time: 1350 } }],
+      },
+      { trip: { tripId: "unmapped", scheduleRelationship: 3 } },
+      { trip: { tripId, scheduleRelationship: 3 }, timestamp: 901 },
+    ]),
+    1000,
+  );
+  assert.deepEqual(
+    board.arrivals.map((a) => [a.at, a.sequence, a.serviceDate]),
+    [[1300, 7, "20261218"]],
+  );
+  assert.deepEqual(
+    board.notices.map((n) => [n.kind, n.stop, n.sequence, n.trip]),
+    [
+      ["skipped", call.stopId, 4, tripId],
+      ["canceled", undefined, undefined, second],
+    ],
+  );
+});

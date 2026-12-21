@@ -76,6 +76,7 @@ vendor/
 /transit/.preview/
 !/transit/api/*.ts
 !/transit/app/api/events/route.ts
+!/transit/app/api/planning/route.ts
 !/transit/.dockerignore
 !/transit/Dockerfile
 !/transit/compose.yaml
