@@ -126,3 +126,44 @@ For each new vehicle timestamp, compare the previous two motion states at the ne
 The early run preceded the stale-estimate reset and a floating-point tolerance change. One estimate increased error by about 29 m. The observation windows overlap, so do not pool the samples. Only four estimates qualified in the final window. These are next-fix comparisons, not an independent measurement of ground truth, time lag or parity with the official map. Physical stops, slowdowns and detours between reports can cause overshoot. Repeat on weekday service before generalizing.
 
 The controlled LX browser test uses fixture updates and checks that movement continues beyond catch-up without fallback requests and that reduced motion immediately restores the matched GPS point. The motion tests cover stop clearance, turns, route ends, stale reports, ambiguous matches and corrections. See [movement estimates](../README.md#conservative-movement-estimates) for limits.
+
+## Official map recheck with prediction
+
+On December 20, 2026, from 11:05 to 11:07 PM Eastern, we matched seven buses by fleet number and route across 15 views of the [official Rutgers TripShot web map](https://rutgers.tripshot.com/) and the private Ohio web app. The deployed markers had a **39 m median gap**, 49.8 m mean and 144 m maximum over 53 readings. The previous session had a 37 m median and 60.9 m mean. Traffic and update timing differed, so those two sessions alone cannot isolate prediction's effect.
+
+### Same GPS reports, same official markers
+
+A separate observer ran the catch-up renderer at c545376 and the prediction renderer at c3d682d side by side on the existing Ohio SSE stream with the deployed schedule. Both received each update at the same time. At each observation we evaluated both using only reports already received. We used the six-stop alignment method above at zoom 13. The observer kept motion history across route changes. The actual browser can have less history after switching routes, different update timing and slightly different marker anchors. The model columns therefore describe a controlled comparison, separate from the deployed screen readings.
+
+| Sample | Previous mean | Prediction mean | Mean reduction | Median before → after |
+| --- | ---: | ---: | ---: | ---: |
+| All 53 readings | 50.3 m | 47.8 m | 5.0% | 38 → 38 m |
+| 26 with at least 10 m movement | 62.7 m | 57.6 m | 8.2% | 43.5 → 43.5 m |
+| 16 with a forward estimate available | 75.0 m | 67.5 m | 10.0% | 63 → 56.5 m |
+| 35 vehicle fixes weighted equally | 50.4 m | 46.9 m | 6.9% | 38 → 38 m |
+
+Prediction brought 10 readings closer, left 36 unchanged and moved 7 farther away. Six improved by more than 15 m and one worsened by more than 15 m. The largest improvement was 45 m on Weekend 1 and the largest regression was 34 m on Weekend 2. Only four buses qualified for forward estimates. A previous estimate can still affect catch-up after the next fix.
+
+At about 14.5 m per official map pixel, the average gain was a fraction of a pixel. The reported alignment residual was below 0.7 pixels. The map captures were close in time but the exact age of each official marker is unknown. This small weekend sample suggests a modest mean improvement with no overall median change. It measures agreement with TripShot's web display. Physical accuracy, native iPhone behavior and weekday service remain unverified. Keep the current limits pending a longer weekday comparison.
+
+### Derived observations
+
+Each route has a fixed vehicle order across rows. Age is the shared GPS age in seconds for that row. Movement is the rounded distance from the previous report, with † marking a forward estimate available in the model. The final three columns give distances to the same official markers, rounded to metres before aggregation. To weight each fix equally, subtract age from the rounded observation second and average repeated readings for each route, vehicle slot and resulting GPS second.
+
+| Time (PM ET) | Weekend | Age (s) | Movement (m) | Deployed (m) | Previous model (m) | Prediction model (m) |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| 11:05:27.856 | 1 | 12 | 0, 72†, 131† | 39, 48, 106 | 36, 50, 102 | 36, 31, 69 |
+| 11:05:37.880 | 1 | 6 | 0, 83, 205† | 39, 25, 68 | 36, 27, 63 | 36, 27, 56 |
+| 11:05:45.776 | 1 | 14 | 0, 83, 205† | 39, 25, 68 | 36, 27, 63 | 36, 27, 44 |
+| 11:05:49.361 | 1 | 2 | 0, 15, 260† | 39, 28, 133 | 36, 30, 129 | 36, 30, 110 |
+| 11:05:52.891 | 1 | 6 | 0, 15, 260† | 39, 28, 42 | 36, 30, 34 | 36, 30, 42 |
+| 11:06:09.361 | 1 | 9 | 0, 2, 205† | 39, 28, 81 | 36, 30, 109 | 36, 30, 75 |
+| 11:06:16.541 | 2 | 17 | 52†, 101†, 0, 1 | 20, 21, 37, 40 | 19, 23, 38, 42 | 21, 57, 38, 42 |
+| 11:06:19.901 | 2 | 6 | 48†, 80†, 0, 0 | 43, 101, 37, 40 | 44, 102, 38, 42 | 46, 104, 38, 42 |
+| 11:06:25.682 | 2 | 12 | 48†, 80†, 0, 0 | 13, 144, 37, 40 | 14, 144, 38, 42 | 27, 135, 38, 42 |
+| 11:06:29.797 | 2 | 16 | 48†, 80†, 0, 0 | 13, 144, 37, 40 | 14, 144, 38, 42 | 27, 135, 38, 42 |
+| 11:06:34.237 | 2 | 5 | 29, 183, 0, 0 | 38, 109, 37, 40 | 39, 96, 38, 42 | 39, 83, 38, 42 |
+| 11:06:49.450 | 2 | 3 | 55, 1, 0, 0 | 42, 35, 37, 40 | 43, 36, 38, 42 | 43, 36, 38, 42 |
+| 11:06:53.294 | 2 | 7 | 55, 1, 0, 0 | 42, 35, 37, 40 | 43, 36, 38, 42 | 43, 36, 38, 42 |
+| 11:07:06.653 | 2 | 8 | 64, 90, 0, 0 | 26, 65, 37, 40 | 28, 67, 38, 42 | 28, 67, 38, 42 |
+| 11:07:14.816 | 1 | 16 | 0, 0, 186† | 39, 39, 141 | 36, 41, 146 | 36, 41, 101 |
