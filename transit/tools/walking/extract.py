@@ -14,6 +14,15 @@ from graph import BOUNDS, inside, write_json
 SOURCE = "https://download.geofabrik.de/north-america/us/new-jersey/new-jersey-261220.osm.pbf"
 SHA256 = "a5a8e9d30f38b683b0c4a8e252fd46f9931961b54d9b094fc69407bf86b600e6"
 FIELDS = {
+    "operator",
+    "network",
+    "bus",
+    "ref",
+    "direction",
+    "local_ref",
+    "route_ref",
+    "shelter",
+    "bench",
     "highway",
     "footway",
     "path",
@@ -93,6 +102,21 @@ def extract(path):
             # Keep missing references as breaks, never stitch a boundary excursion.
             ways.append([way.id, refs, {k: v for k, v in way.tags if k in FIELDS}])
             used.update(refs)
+    # Retain standalone platform points and route membership for offline review.
+    routes = {}
+    for relation in osmium.FileProcessor(path, osmium.osm.RELATION).with_filter(
+        osmium.filter.TagFilter(("route", "bus"))
+    ):
+        ref = relation.tags.get("ref")
+        if not ref:
+            continue
+        for member in relation.members:
+            if (
+                member.type == "n"
+                and member.ref in nodes
+                and nodes[member.ref][2].get("highway") == "bus_stop"
+            ):
+                routes.setdefault(member.ref, {})[relation.id] = ref
     if not ways:
         raise ValueError("No highways in extract")
     return {
@@ -104,8 +128,15 @@ def extract(path):
             "attribution": "© OpenStreetMap contributors",
             "license": "https://www.openstreetmap.org/copyright",
         },
-        "nodes": {i: v for i, v in nodes.items() if i in used},
+        "nodes": {
+            i: v
+            for i, v in nodes.items()
+            if i in used
+            or v[2].get("highway") == "bus_stop"
+            or v[2].get("public_transport") == "platform"
+        },
         "ways": ways,
+        "platformRoutes": routes,
     }
 
 

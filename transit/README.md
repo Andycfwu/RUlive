@@ -302,3 +302,35 @@ The PBF timestamp is 21:21:20 UTC. The graph has 27,668 nodes, 6,466 ways, 29,35
 Both local schedule snapshots (d14149f9 and 76803e0d) produced these counts. The screen excludes off-campus 33 Knightsbridge Road. It uses point-to-segment distance without inferring correct curb, crossing or pedestrian access. Component roots are the smallest node IDs for this build only.
 
 Review Red Oak Lane first. Its closest retained segment is 59.5 m away in a two-node component. The road centerline runs near the stop but provides no verified walking connection. Rodkin is 2.0 m from a 56-node component. Lipman Hall and Biel Road are 7.0 and 5.6 m from the same 675-node component. Preserve those gaps until independently checked. Hill Center's directional stops also require separate boarding-side verification even though both pass the proximity screen.
+
+## Boarding and approach review (3D.6C)
+
+Re-run extract.py from 3D.6B once with the cached PBF to include standalone bus platforms and OSM bus route memberships. Then run from transit with a local schedule.
+
+```sh
+d=.preview/walk
+uv run --python 3.11 tools/walking/extract.py "$d/nj.osm.pbf" "$d/area.json"
+uv run --python 3.11 python tools/walking/boarding.py "$d" app/gtfs.json
+uv run --python 3.11 python tools/walking/audit.py "$d/review.json" app/gtfs.json
+```
+
+The offline command writes review.json and boarding.json. Neither file is a rider routing source. Keep graph.json as the OSM-only baseline. The stop report retains the schedule digest and each stop ID, candidate OSM platform IDs, corresponding bus relation IDs, name, side, offset and nearest non-crossing segment. Distances printed by boarding.py are from the schedule pin to the largest component. In the report, offsetM is the distance from pin to platform and pathGapM is from platform to path.
+
+A map match requires one distinct Rutgers bus platform with the expected name or reviewed alias, a matching local_ref for directional stops, at least one route in common and an offset within 50 m. The 80 m candidate radius and 50 m review threshold are screening choices. OSM route membership can be outdated and only corroborates identity. It cannot determine active service. A sharedNode requires the same OSM node ID on a retained path. A nearby segment alone never creates a boarding edge.
+
+### Evidence and remaining checks
+
+Both schedules in 3D.6B yielded 23 unique map matches across 26 campus stops. Four have shared nodes (Stadium West Lot, Rodkin, SoCam northbound and HELIX H-1). The other 19 need final pedestrian connections checked at the stop. No curb is field verified. The off-campus Knightsbridge stop is outside this study.
+
+- Hill Center uses distinct OSM nodes 3961895720 northbound and 12202304648 southbound. The nearer node to both schedule pins is southbound.
+- Werblin has two candidate platforms for one schedule stop. OSM associates route A with southbound 12082092896 and H with northbound 12216536959. Check current stop signs before assigning a side.
+- RWJMS Research Tower has a candidate labeled RBHS (13956025084). Verify the exact pickup point.
+- Student Activities Center southbound (12244378050) matches the direction but sits about 64 m from the schedule pin. Check the stop sign and current curb location.
+
+Seven inferred footways add 39 segments totaling about 549 m to the separate review graph. Negative IDs belong to the local overlay. The fixed PBF digest prevents automatic reuse on newer topology. The paths were traced from [NJ Office of GIS 2025 six-inch imagery](https://www.nj.gov/njgin/edata/imagery/index.shtml) using the [state grid](https://www.arcgis.com/home/item.html?id=e43cb2709a154410a357ddd6f041e393). Geometry is approximate. Tree cover, curb transitions, ramps, gates, work zones and current public access require on-site checks.
+
+- Rodkin, H8D11_NW and H8D11_SW. Follow the west side of Scarlet Knight Way to the existing Sutphen Road crossing (way 1464045678), then approach the stadium plaza. No shortcut across Fitch Road.
+- Red Oak Lane, H9B4_SE. Trace the sidewalk beside the shelter to the marked crossing at Lipman Drive, then the north sidewalk and campus path. Check the shelter approach and the path junction under trees.
+- Lipman Hall and Biel Road, H9B4_SE and I9A1_SW. Follow the outer sidewalk around the Lipman bend to the mapped crossing at node 13670515953. This joins the existing Cook network.
+
+The number of schedule points within 25 m of the largest component rises from 22 to 26. Rodkin, Red Oak Lane, Lipman Hall and Biel Road now measure 2.0, 3.8, 7.0 and 5.6 m respectively. This measures map connectivity only. Keep inferred paths out of rider directions pending review.
