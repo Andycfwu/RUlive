@@ -71,3 +71,15 @@ vendor/
 !/master-round-11-5/src/server.cjs
 !/master-round-11-5/src/index.html
 !/master-round-11-5/src/style.css
+
+# Campus interface and viewport streaming. Only dependency manifests enter Git.
+!/master-round-12-5/vendor/
+!/master-round-12-5/vendor/package.json
+!/master-round-12-5/vendor/package-lock.json
+!/master-round-12-5/context-bounds.cjs
+!/master-round-12-5/landmarks.cjs
+!/master-round-12-5/split-map.cjs
+!/master-round-13-5/modules/*/*.mjs
+!/master-round-13-5/modules/*/*.css
+!/master-round-13-5/modules/APP/index.html
+!/master-round-13-5/modules/APP/viewer.html

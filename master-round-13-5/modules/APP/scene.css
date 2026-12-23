@@ -1,0 +1,3 @@
+html,body,#scene{display:block;margin:0;width:100%;height:100%;overflow:hidden;touch-action:none;background:#e5ede4}#scene:focus-visible{outline:3px solid #c81035;outline-offset:-4px}
+.modelLabel{position:fixed;pointer-events:none;transform:translate(-50%,-125%);background:white;color:#17202f;padding:8px 13px;font:650 14px system-ui;border-radius:18px;white-space:nowrap;box-shadow:0 3px 14px #14223440}
+.modelLabel:after{content:'';position:absolute;background:#cf0035;border:3px solid white;border-radius:50%;bottom:-13px;left:calc(50% - 7px);width:9px;height:9px;box-shadow:0 2px 4px #0004}
