@@ -50,3 +50,8 @@ vendor/
 .env*
 /modeling/round-8/work/
 /modeling/round-8/runs/
+
+# Master source checkpoints. Keep evidence, local receipts and output trees private.
+!/master-round-10-5/GEO/src/*.py
+!/master-round-10-5/GEO/src/validate.cjs
+!/master-round-10-5/GEN/*.py
