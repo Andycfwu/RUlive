@@ -55,3 +55,19 @@ vendor/
 !/master-round-10-5/GEO/src/*.py
 !/master-round-10-5/GEO/src/validate.cjs
 !/master-round-10-5/GEN/*.py
+
+# Blender landmark authoring and integrated scene assembly.
+!/master-busch-blender/*.py
+!/master-busch-blender/*.cjs
+!/master-busch-blender/src/*.js
+!/master-round-11-5/build.py
+!/master-round-11-5/*.cjs
+!/master-round-11-5/src/*.js
+!/master-busch-blender/src/bundle.cjs
+!/master-busch-blender/src/server.cjs
+!/master-busch-blender/src/index.html
+!/master-busch-blender/src/style.css
+!/master-round-11-5/src/bundle.cjs
+!/master-round-11-5/src/server.cjs
+!/master-round-11-5/src/index.html
+!/master-round-11-5/src/style.css

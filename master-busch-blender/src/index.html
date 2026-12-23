@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RuLive · Busch pilot · Five campuses</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><script defer src="/catalog.js"></script>
+</head><body>
+<canvas id="scene" tabindex="0" aria-label="3D campus. Drag to orbit, pinch to zoom, right drag to pan."></canvas>
+<header>
+<b><svg width="29" height="29" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#bf1836"/><path d="M7 22V8h9a5 5 0 0 1 0 10h-2m2-1 6 6M11 12v11" stroke="white" stroke-width="2.6"/></svg>RuLive</b>
+<select aria-label="Campus" id="campus"><option value="livingston">Livingston</option><option value="busch">Busch</option><option value="college-avenue">College Avenue</option><option value="cook">Cook</option><option value="douglass">Douglass</option></select>
+<span id="scale"><a href="/?search=1">Catalog</a></span><input id="lookup" aria-label="Find campus building" placeholder="Search 738 places" list="results" autocomplete="off"><datalist id="results"></datalist><button id="release">Unload</button>
+</header>
+<section id="target" class="card">
+<button id="collapse" title="Toggle location panel" aria-controls="target" aria-expanded="true">−</button><div id="tag">DESTINATION</div>
+<select aria-label="Building" id="building"></select>
+<select id="angle" aria-label="Viewpoint" hidden></select>
+
+<div id="state" role="status">Reading manifest…</div>
+<div id="missing"></div><div id="address"></div><button id="path" aria-pressed="false">Bridge study</button><button id="compare" hidden>Compare Round 10.5</button><div id="note" role="status"></div>
+</section>
+<aside class="card"><button id="north" title="North up" aria-label="North up"><svg viewBox="0 0 28 32" width="27" height="31"><path d="M14 2 4 27l10-5z" fill="#bf1836"/><path d="M14 2l10 25-10-5z" fill="#34455a"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></aside>
+<div id="pad" hidden><button data-k="KeyW" aria-label="Forward">↑</button><br><button data-k="KeyA" aria-label="Left">←</button><button data-k="KeyS" aria-label="Backward">↓</button><button data-k="KeyD" aria-label="Right">→</button></div>
+<small id="credit">Rutgers GIS · USGS · © OpenStreetMap contributors</small><footer>
+<div id="help">Drag to orbit · Right drag to pan · Scroll to zoom</div>
+<nav class="card"><button id="orbit">Orbit</button><button id="plan">Overhead</button><button id="eye">Eye level</button></nav>
+</footer>
+<details class="card"><summary id="stats">Performance</summary><div id="data"></div></details>
+<main><h1>Find a campus building</h1><p id="summary"></p><div id="matches"></div></main></body></html>
