@@ -101,3 +101,15 @@ vendor/
 !/master-round-13-5/restart.sh
 !/master-round-13-5/Open RuLive.command
 !/master-round-10-5/REG/search.mjs
+
+# Browser checks and benchmark protocol. Exclude recordings and results.
+!/master-round-12-5/benchmark/RuLive-Mac-Test/run.cjs
+!/master-round-13-5/preview-test.cjs
+!/master-round-13-5/qa/*.cjs
+!/master-round-13-5/qa/phone.swift
+!/master-round-13-5/qa/gallery.py
+/master-round-13-5/qa/board.cjs
+/master-round-13-5/qa/compare.cjs
+/master-round-13-5/qa/contacts.cjs
+/master-round-13-5/qa/recheck.cjs
+/master-round-13-5/qa/trial.cjs
