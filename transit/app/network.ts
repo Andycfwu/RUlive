@@ -1,4 +1,5 @@
 import snapshot from "./gtfs.json" with { type: "json" };
+import { seasonal } from "../core/season.ts";
 import type { Point, Prediction } from "../core/contracts";
 export type { Point, Prediction } from "../core/contracts";
 export const synthetic = snapshot.sha256 === "synthetic";
@@ -37,7 +38,12 @@ const display: Record<string, [string, string]> = {
 };
 export const routes = snapshot.network.map(
   ({ patterns, calendar, ...info }) => {
-    const [color, title] = display[info.id];
+    const [color, title] = seasonal(info.id)
+      ? [
+          display[info.id.endsWith("2") ? "WKND2" : "WKND1"][0],
+          info.name || info.id,
+        ]
+      : display[info.id];
     const ids = [...new Set(patterns.flatMap((p) => p.ids))];
     return {
       ...info,
@@ -84,8 +90,14 @@ export function serviceRoutes(now: Date, includeShuttles = false) {
   const current = today.filter(
     (r) => r.windowOn(day)![1] >= sec && r.windowOn(day)![0] <= sec,
   );
-  if (sec < 21600 && current.length) return current;
-  return today.filter((r) => r.windowOn(day)![1] >= 21600);
+  // On transition days GTFS can put the outgoing overnight service and
+  // tomorrow's 24:00 departures alongside the daytime break routes.
+  if (current.length && (sec < 21600 || today.some((r) => seasonal(r.id))))
+    return current;
+  return today.filter((r) => {
+    const [start, end] = r.windowOn(day)!;
+    return start < 86400 && end >= 21600;
+  });
 }
 export const localRoutes = (campus: number, network: Route[] = routes) =>
   network.filter((r) => r.ids.some((i) => stops[i].campus === campus));

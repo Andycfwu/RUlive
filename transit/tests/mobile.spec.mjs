@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import network from "../app/gtfs.json" with { type: "json" };
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/events*", (r) => r.fulfill({ status: 503 }));
   await page.route("**/api/arrivals", (r) =>
@@ -475,4 +476,42 @@ test("a visible ETA changes at the minute boundary between polls", async ({
   const initial = reads;
   await expect(page.locator(".eta")).toHaveText("Due", { timeout: 6000 });
   expect(reads).toBe(initial);
+});
+
+test("break service uses the existing compact tray and isolates a winter loop", async ({
+  page,
+}) => {
+  test.skip(
+    !network.network.some((r) => r.id === "Winter 1"),
+    "Archive predates break service",
+  );
+  await page.clock.setFixedTime(new Date("2026-12-23T17:00:00Z"));
+  await page.route("**/api/arrivals", (r) =>
+    r.fulfill({
+      json: {
+        timestamp: 1000,
+        now: 1001,
+        arrivals: [
+          {
+            route: "Winter 1",
+            pattern: 0,
+            trip: "winter",
+            stop: "10071",
+            at: 1210,
+            time: 1000,
+            id: "w",
+            label: "test",
+          },
+        ],
+      },
+    }),
+  );
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await expect(button("Winter 2")).toBeVisible();
+  await expect(button("WKND1")).toHaveCount(0);
+  await button("Winter 1").tap();
+  await expect(button("Winter 1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".summary")).toContainText("Livingston Plaza");
+  await expect(page.locator(".eta")).toHaveText("3 min");
 });

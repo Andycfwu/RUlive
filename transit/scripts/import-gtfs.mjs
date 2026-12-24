@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
+import { seasonal } from "../core/season.ts";
 
 const input = process.argv[2] || ".gtfs/source.zip";
 const source = readFileSync(input);
@@ -120,6 +121,11 @@ const scope = [
   "Knightsbridge",
 ];
 const allRoutes = unique(table("routes"), "route_short_name");
+// Break services have their own trip IDs, shapes and calendar exceptions.
+// Keep the base network mandatory and the numbered seasonal loops optional.
+for (const name of allRoutes.keys()) {
+  if (seasonal(name)) scope.push(name);
+}
 const selected = scope.map((name) => {
   const r = allRoutes.get(name);
   assert(r, "Missing route " + name);

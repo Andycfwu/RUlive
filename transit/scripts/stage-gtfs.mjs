@@ -13,6 +13,8 @@ import {
 } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { limitedBytes } from "../core/limited.ts";
+import { eastern } from "../core/campusTime.ts";
+import { seasonal } from "../core/season.ts";
 const root = resolve(".gtfs");
 const source = process.argv[2] || join(root, "source.zip");
 const max = 32 * 1024 * 1024;
@@ -46,7 +48,7 @@ try {
     .update(await readFile(archive))
     .digest("hex");
   if (hash !== network.sha256) throw Error("Digest mismatch");
-  const today = Math.floor(Date.now() / 86400000);
+  const today = eastern(Date.now() / 1000).day;
   const lastDay = Math.max(
     ...network.network.map(
       ({ calendar: c }) => c.start + c.slots.findLastIndex((slot) => slot >= 0),
@@ -59,6 +61,12 @@ try {
     JSON.stringify({
       candidate,
       sha256: hash,
+      seasonalRoutes: network.network
+        .filter((r) => seasonal(r.id))
+        .map((r) => r.id),
+      scheduledToday: network.network
+        .filter(({ calendar: c }) => c.slots[today - c.start] >= 0)
+        .map((r) => r.id),
       lastServiceDay: new Date(lastDay * 86400000).toISOString().slice(0, 10),
     }),
   );

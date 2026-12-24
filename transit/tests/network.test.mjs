@@ -1,4 +1,5 @@
 import { pathFor } from "../app/geometry.ts";
+import { seasonal } from "../core/season.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -36,7 +37,7 @@ test("pin and alternative for routes that skip Plaza", () => {
 });
 
 test("Rutgers snapshot covers all local routes and stops with valid shapes", () => {
-  assert.equal(routes.length, 15);
+  assert.equal(routes.filter((r) => !seasonal(r.id)).length, 15);
   assert.equal(new Set(stops.map((s) => s.id)).size, 27);
   assert.deepEqual(stops[0].point, [-74.438584, 40.525106]);
   for (const r of routes) {
@@ -67,6 +68,32 @@ test("Eastern service dates handle overnight, weekend and holiday switches", () 
   assert.deepEqual(list("2026-12-25T17:00Z"), ["All Campus"]);
   assert.deepEqual(list("2030-12-25T17:00Z"), []);
 });
+
+test(
+  "break loops respect Eastern transitions, holiday exceptions and all five campuses",
+  {
+    skip: !routes.some((r) => r.id === "Winter 1"),
+  },
+  () => {
+    const list = (date) => serviceRoutes(new Date(date)).map((r) => r.id);
+    assert.deepEqual(list("2026-12-23T11:15Z"), ["WKND1", "WKND2"]);
+    for (const date of [
+      "2026-12-23T17:00Z",
+      "2026-12-24T17:00Z",
+      "2027-01-04T17:00Z",
+    ]) {
+      const active = serviceRoutes(new Date(date));
+      for (const campus of campuses.keys())
+        assert.deepEqual(
+          localRoutes(campus, active).map((r) => r.id),
+          ["Winter 1", "Winter 2"],
+        );
+    }
+    assert.deepEqual(list("2026-12-24T00:45Z"), ["Winter 1"]);
+    assert.deepEqual(list("2026-12-25T05:30Z"), ["All Campus"]);
+    assert.ok(list("2027-01-19T17:00Z").includes("LX"));
+  },
+);
 
 test("board is scoped to the selected stop and route with no generated times", () => {
   const list = routes.filter((r) => r.id === "LX");
