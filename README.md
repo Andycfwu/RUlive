@@ -1,30 +1,39 @@
 # RuLive
 
-An independent 3D campus reconstruction project for Rutgers–New Brunswick. The first area is Livingston, where building exteriors, terrain, pedestrian routes and outdoor fixtures are reviewed together at walking height. RuLive is a student project unaffiliated with Rutgers University.
+RuLive is an independent student project reconstructing the five Rutgers–New Brunswick campuses in 3D. The local preview brings Livingston, Busch, College Avenue, Cook and Douglass into one searchable map. It supports 3D exploration on phones and computers, with Walk available on desktop. RuLive is unaffiliated with Rutgers University.
 
-## What's here
+## Source checkpoints
 
 | Directory | Purpose |
 | --- | --- |
-| [campus-map](campus-map) | Three.js viewer, version selector, walking controls and loopback server |
-| [modeling](modeling) | Building generation and validation scripts by revision |
-| [master-round-8/tools](master-round-8/tools) | Survey processing, placement, assembly and outdoor checks |
-| [modeling/round-8](modeling/round-8) | Current assignments, worktree setup, baseline hashes and release checks |
+| [Round 13.5 interface](master-round-13-5/modules) | Search, saved places, campus switching, Map, 3D, desktop Walk and offline dining and transit demonstrations |
+| [Round 13.5 renderer](master-round-13-5/engine) | View-dependent asset loading, landmark detail, lighting, reflections and mobile framing |
+| [Assembly](master-round-13-5/assemble.py) and [repairs](master-round-13-5/repairs.py) | Verify producer inputs, preserve terrain contacts and apply provisional facade treatments |
+| [Viewer checks](master-round-13-5/qa) | Browser journeys, camera sweeps, model validation and performance tests |
+| [Round 12.5](master-round-12-5) | Map partitioning, lightweight landmark preparation and dependency manifests |
+| [Round 11.5](master-round-11-5) and [Busch Blender study](master-busch-blender) | Campus assembly, landmark authoring, materials, planting and baking |
+| [Round 10.5](master-round-10-5) | Terrain sampling, tile seams, building generation and validation |
+| [Livingston viewer](campus-map) and [modeling](modeling) | Earlier campus viewer and building generators |
 
-The public repository contains source and selected manifests. The campus model, survey tiles, aerial imagery, private field photos, scans, reference archives, local handoffs and generated previews stay outside Git. A fresh clone can build the viewer bundle. Rendering the campus and running evidence-dependent checks require the separate local archive. Some documentation links refer to that archive.
+The public repository contains selected source code and compact runtime lookups. The campus models, Blender scenes, terrain tiles, aerial imagery, field photos, scans, specialist work packets, generated previews and local access links stay outside Git. Rendering the campus and replaying the full browser suite require the separate local archive. Some historical tools depend on the original worktree layout.
 
-## Build the viewer bundle
+## Build the current renderer
 
-From the repository root with Node.js and npm installed, run
+In a fresh checkout with Node.js and npm installed, run these commands from the repository root.
 
 ```sh
 npm ci --prefix master-round-5
-node campus-map/tools/build.cjs
+npm ci --prefix master-round-12-5/vendor --legacy-peer-deps
+node master-round-13-5/engine/bundle.cjs
 ```
 
-The viewer shares dependencies with the Round 5 renderer. Run the above in a fresh checkout. In the primary research workspace, preserve the pinned viewer while a review is active. With all [registered models](campus-map/releases.json) restored, run `node campus-map/server.cjs` and open [the local map](http://127.0.0.1:4177/).
+The build writes the renderer to `master-round-13-5/cache/view.js`. This step checks the renderer build without the private campus assets. The complete viewer server requires the local assembly receipt and matching assets. Keep an active review workspace intact by testing the public build in a separate checkout.
 
-## Contributing to the Livingston review
+## Source review
+
+Commit a coherent change after its checks pass. Keep implementation, tests and documentation together when they describe the same change. The repository uses a source allowlist. When adding a new round, inspect ignored paths with `git status --ignored --short <directory>` and explicitly allow the reviewed source files. Review the staged diff and filenames before committing. Keep generated assets, local access codes and evidence private.
+
+## Historical Livingston review
 
 Read the [Round 8 plan](modeling/round-8/README.md) and [assignment registry](modeling/round-8/plan.json). The main checkout owns the evidence and integrated scene. Each specialist works in a separate Git worktree. The master can create the layout and generate the local launch board using Python 3.11 or later.
 
