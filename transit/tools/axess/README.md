@@ -1,12 +1,12 @@
 # Axess 40-foot LX model · 3D.7D
 
-Run from transit/tools/axess with Node 24 and the existing transit development dependencies installed. This isolated tool uses the parent Playwright installation. No dependency or asset is loaded by the rider UI.
+Run from transit/tools/axess with Node 24 and the transit dependencies installed. The tool uses the parent Three.js and Playwright installations. The rider map loads the compact procedural model on demand with an LX sign and blank fleet number. The standalone viewer and generated files stay local.
 
 1. Run `npm ci` here. Set `CHROME_PATH` to a local Chromium executable if the Playwright default is unavailable.
 2. Run `npm test` to build, validate and render both versions. Run `npm run build -- 2742 "SUMMER 1"` for the photographed sign. Each build replaces its own GLB and HTML and refreshes that detail level's four PNG views.
 3. Open `../../.preview/axess/axess-2742-LX.html` locally. Drag to orbit and scroll or pinch to zoom. The GLB, texture and viewer are embedded. For the lighter version use the `-compact` suffix. Generated files remain local under the repository's source-only convention.
 
-The validator checks each binary before Three.js loads it back from the standalone viewer. The build checks metadata, texture size, wheelbase, ground contact, offline orbit controls, a 1 MiB limit and a 12,000 triangle limit. These are asset checks. Measure sustained performance on real phones before integration.
+The validator checks each binary before Three.js loads it back from the standalone viewer. The build checks metadata, texture size, wheelbase, ground contact, offline orbit controls, a 1 MiB limit and a 12,000 triangle limit. These are asset checks. Sustained phone performance needs separate testing.
 
 ## Evidence and interpretation
 

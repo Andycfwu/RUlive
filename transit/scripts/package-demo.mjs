@@ -17,6 +17,8 @@ const single = [
   "next.config.mjs",
   "tsconfig.json",
   "postcss.config.mjs",
+  "tools/axess/model.mjs",
+  "tools/axess/paint.mjs",
   ...[
     "load-profile",
     "synthetic-network",

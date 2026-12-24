@@ -167,3 +167,95 @@ test("a consistent LX stream advances past the fix without polling and reduced m
   await expect.poll(x).toBeGreaterThan(fix - 0.5);
   expect(calls).toEqual([]);
 });
+
+test("LX close-up follows a fresh fix, survives theme changes and yields to gestures", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Requires WebGL");
+  const calls = await setup(page);
+  const report = (time, point) => ({
+    timestamp: time,
+    now: time,
+    buses: [
+      { time, point, route: "LX", pattern: 0, id: "fixture", label: "example" },
+    ],
+  });
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: report(1000, [-74.4394, 40.52433]),
+  });
+  const pin = page.getByLabel("LX bus example");
+  await expect(pin).toBeVisible();
+  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await pin.tap();
+  await expect(pin).toHaveAttribute("data-lx-model", "");
+  await expect(page.locator(".sheet h1")).toContainText("LX · Bus example");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
+  await expect(pin).toHaveAttribute("data-lx-model", "");
+  const center = () => pin.evaluate((el) => el.getBoundingClientRect().left);
+  const original = await center();
+  await emit(page, "buses", report(1015, [-74.43899, 40.52476]));
+  await page.waitForTimeout(1750);
+  await expect(pin).toHaveAttribute("data-lx-model", "");
+  expect(Math.abs((await center()) - original)).toBeLessThan(4);
+  await page.mouse.move(74, 202);
+  await page.mouse.down();
+  await page.mouse.move(154, 202, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  await expect(pin).toHaveAttribute("data-lx-model", "");
+  const panned = await center();
+  expect(panned).toBeGreaterThan(original + 35);
+  await emit(page, "buses", report(1030, [-74.43874, 40.52502]));
+  await expect.poll(center).toBeGreaterThan(panned + 25);
+  await emit(page, "buses", report(1045, [-74.45, 40.54]));
+  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await emit(page, "buses", { timestamp: 1060, now: 1060, buses: [] });
+  await expect(pin).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+
+test("a blocked 3D chunk leaves LX pins, details and arrivals available", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Requires WebGL");
+  const calls = await setup(page);
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: {
+      ...gps,
+      buses: [
+        {
+          time: 1000,
+          route: "LX",
+          id: "fixture",
+          label: "fallback",
+          point: [-74.43899, 40.52476],
+          pattern: 0,
+        },
+      ],
+    },
+  });
+  const pin = page.getByLabel("LX bus fallback");
+  await expect(pin).toBeVisible();
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  let blocked = 0;
+  await page.route("**/_next/static/chunks/*.js*", (r) => {
+    blocked++;
+    return r.abort();
+  });
+  await pin.tap();
+  await expect.poll(() => blocked).toBeGreaterThan(0);
+  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await expect(page.locator(".sheet")).toContainText(
+    "Livingston Plaza · 3 min",
+  );
+  await page.getByLabel("Collapse panel").tap();
+  await expect(page.locator(".eta")).toHaveText("3 min");
+  expect(errors).toEqual([]);
+  expect(calls).toEqual([]);
+});

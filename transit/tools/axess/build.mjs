@@ -74,7 +74,7 @@ window.make=async(number,route,compact)=>{
     '"</script><script type="module">' +
     (await bundle({ entryPoints: ["studio.mjs"], minify: true })) +
     "</script>";
-  const license = await readFile("node_modules/three/LICENSE", "utf8");
+  const license = await readFile("../../node_modules/three/LICENSE", "utf8");
   await writeFile(out + "/" + name + ".html", html + "<!--" + license + "-->");
   await page.goto(new URL(out + "/" + name + ".html", import.meta.url).href);
   await page.waitForFunction(() => window.stats);

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
 import { distance } from "./network";
-import { endTime, updateMotion, position, type Motion } from "./motion";
+import { endTime, updateMotion, position, roadPose } from "./motion";
+import type { FleetPin } from "./lxLayer";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
 const boundsCache = new Map<number, LngLatBounds>();
@@ -19,6 +20,7 @@ function routeBounds(index: number) {
   return bounds;
 }
 type Props = {
+  inspectLX?: string | null;
   preview?: Preview;
   buses: Vehicle[];
   clockOffset: number;
@@ -50,7 +52,7 @@ export default function MapView(props: Props) {
         dragRotate: false,
         pitchWithRotate: false,
         minZoom: 9,
-        maxZoom: 18,
+        maxZoom: 20,
       });
     } catch {
       setError(true);
@@ -296,11 +298,53 @@ export default function MapView(props: Props) {
     };
   }, [map, preview, dark]);
 
+  const fleet = useRef(new Map<string, FleetPin>());
+  const follow = useRef<(() => void) | null>(null);
+  const { inspectLX } = props;
   useEffect(() => {
     if (!map || preview) return;
     function fit() {
       if (!map) return;
       const desktop = innerWidth >= 800;
+      const selected = inspectLX && fleet.current.get(inspectLX);
+      if (
+        selected &&
+        selected.modelEligible &&
+        roadPose(selected.motion, selected.frameTime)
+      ) {
+        const height = map.getContainer().clientHeight;
+        const sheet = map.getContainer().parentElement?.querySelector(".sheet");
+        const top = sheet?.getBoundingClientRect().top ?? height / 3;
+        const offset: Point = desktop ? [201, 0] : [0, (top - height) / 2 + 57];
+        const m = map;
+        follow.current = () => {
+          const pin = fleet.current.get(inspectLX);
+          if (!pin?.modelEligible || pin.motion.to < 0) {
+            follow.current = null;
+            return;
+          }
+          if (m.isMoving()) return;
+          const center = pin.marker.getLngLat();
+          const pixel = m.project(center);
+          if (
+            Math.hypot(
+              pixel.x - m.getContainer().clientWidth / 2 - offset[0],
+              pixel.y - height / 2 - offset[1],
+            ) > 0.5
+          )
+            m.easeTo({ center, offset, duration: 0 });
+        };
+        map.easeTo({
+          center: selected.marker.getLngLat(),
+          zoom: 18.8,
+          pitch: 50,
+          offset,
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? 0
+            : 450,
+        });
+        return;
+      }
       const bounds = new LngLatBounds();
       for (const r of visible) bounds.extend(routeBounds(r.patterns[0].path));
       for (const bus of latest.current.buses) {
@@ -321,6 +365,7 @@ export default function MapView(props: Props) {
           ).top,
         ) || 14;
       map.fitBounds(bounds, {
+        pitch: 0,
         padding: {
           top: Math.min(112 + safeTop, height * 0.3),
           bottom: desktop
@@ -334,21 +379,21 @@ export default function MapView(props: Props) {
       });
     }
     fit();
-    // Fit once if the initial feed arrives after map setup. Never follow later
-    // updates with the camera, or override a rider's pan or zoom.
-    const cancelFit = () => {
+    // Only an explicitly inspected bus follows. Gestures take priority.
+    const cancelFit = (event?: { originalEvent?: unknown }) => {
+      if (event?.originalEvent) follow.current = null;
       firstPositions.current = null;
     };
     if (!latest.current.buses.length) firstPositions.current = fit;
     map.on("movestart", cancelFit);
     map.on("resize", fit);
     return () => {
+      follow.current = null;
       cancelFit();
       map.off("movestart", cancelFit);
       map.off("resize", fit);
     };
-  }, [map, visible, stop, focus, preview]);
-  const fleet = useRef(new Map<string, { marker: Marker; motion: Motion }>());
+  }, [map, visible, stop, focus, preview, inspectLX]);
   useEffect(() => {
     const markers = fleet.current;
     return () => {
@@ -366,7 +411,7 @@ export default function MapView(props: Props) {
     const now = performance.now();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const expiries: number[] = [];
-    const moving = new Set<{ marker: Marker; motion: Motion }>();
+    const moving = new Set<FleetPin>();
     for (const bus of props.buses) {
       const route = visible.find((r) => r.id === bus.route);
       if (!route) continue;
@@ -401,7 +446,12 @@ export default function MapView(props: Props) {
           .setLngLat(position(motion, now))
           .addTo(map);
       }
-      const entry = { marker, motion };
+      const entry = {
+        marker,
+        motion,
+        frameTime: now,
+        modelEligible: route.id === "LX" && !!route.patterns[bus.pattern],
+      };
       fleet.current.set(bus.id, entry);
       moving.add(entry);
       if (motion.prediction && motion.prediction.expires > now) {
@@ -411,6 +461,9 @@ export default function MapView(props: Props) {
           window.setTimeout(
             () => {
               pin.setLngLat(position(motion, Infinity));
+              entry.frameTime = Infinity;
+              follow.current?.();
+              map.triggerRepaint();
             },
             Math.ceil(motion.prediction.expires - now),
           ),
@@ -429,23 +482,30 @@ export default function MapView(props: Props) {
         fleet.current.delete(id);
       }
     }
-    // A single frame loop for visible markers. No React updates or camera moves.
+    // The pins, models and optional camera share a single animation clock.
     let frame = 0;
     function draw(time: number) {
       for (const entry of moving) {
         const { marker, motion } = entry;
         const done = reduced.matches || time >= endTime(motion);
-        marker.setLngLat(position(motion, reduced.matches ? Infinity : time));
+        entry.frameTime = reduced.matches ? Infinity : time;
+        marker.setLngLat(position(motion, entry.frameTime));
         if (done) moving.delete(entry);
       }
+      follow.current?.();
+      if (map?.getLayer("lx-vehicles")) map.triggerRepaint();
       if (moving.size) frame = requestAnimationFrame(draw);
     }
     draw(now);
     function preferenceChanged() {
       if (!reduced.matches) return;
       cancelAnimationFrame(frame);
-      for (const { marker, motion } of fleet.current.values())
-        marker.setLngLat(position(motion, Infinity));
+      for (const entry of fleet.current.values()) {
+        entry.frameTime = Infinity;
+        entry.marker.setLngLat(position(entry.motion, Infinity));
+      }
+      follow.current?.();
+      map?.triggerRepaint();
     }
     reduced.addEventListener("change", preferenceChanged);
     return () => {
@@ -454,6 +514,52 @@ export default function MapView(props: Props) {
       cancelAnimationFrame(frame);
     };
   }, [map, visible, props.buses, props.clockOffset, preview]);
+  const showLX =
+    !preview &&
+    visible.some((r) => r.id === "LX") &&
+    props.buses.some((b) => b.route === "LX");
+  useEffect(() => {
+    if (!map || !showLX) return;
+    let cancelled = false,
+      loading = false;
+    const attach = () => {
+      if (
+        cancelled ||
+        loading ||
+        map.getZoom() < 16.5 ||
+        !map.getLayer("path") ||
+        map.getLayer("lx-vehicles")
+      )
+        return;
+      loading = true;
+      void import("./lxLayer")
+        .then(({ lxLayer }) => {
+          if (
+            !cancelled &&
+            map.getZoom() >= 16.5 &&
+            map.getLayer("path") &&
+            !map.getLayer("lx-vehicles")
+          )
+            map.addLayer(lxLayer(fleet.current, dark));
+        })
+        .catch(() => {
+          // A blocked graphics chunk must never take the existing pins down.
+          cancelled = true;
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+    map.on("zoomend", attach);
+    map.on("style.load", attach);
+    attach();
+    return () => {
+      cancelled = true;
+      map.off("zoomend", attach);
+      map.off("style.load", attach);
+      if (map.getLayer("lx-vehicles")) map.removeLayer("lx-vehicles");
+    };
+  }, [map, showLX, dark]);
   useEffect(() => {
     if (!map || !user) return;
     const el = document.createElement("div");

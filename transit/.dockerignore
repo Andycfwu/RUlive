@@ -8,6 +8,12 @@
 !app/**/*.ts
 !app/**/*.tsx
 !app/*.css
+!tools/
+tools/**
+!tools/axess/
+tools/axess/**
+!tools/axess/model.mjs
+!tools/axess/paint.mjs
 !core/
 !core/*.ts
 !server/

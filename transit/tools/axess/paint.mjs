@@ -57,6 +57,7 @@ export function paint(number, route) {
     c.fill();
   }
   function text(s, x, y, w, h, color, font = "Arial") {
+    if (!s) return;
     c.save();
     c.font = "bold 100px " + font;
     c.textAlign = "center";

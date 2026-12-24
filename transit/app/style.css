@@ -368,8 +368,12 @@ h3 {
   font: bold 14px Arial;
   color: white;
   box-shadow: 0 2px 5px #0004;
-  z-index: 2;
+  /* Keep the vehicle tap target above overlapping stop and GPS pins. */
+  z-index: 4;
   margin-top: -5px;
+}
+.bus[data-lx-model] {
+  translate: 0 var(--lx-lift);
 }
 .bus:after {
   content: "";

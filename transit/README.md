@@ -38,6 +38,14 @@ The live ingestion worker reuses the decoded vehicle and trip-update feeds at th
 
 Run `node ingestion/fleet.ts` in the worker environment to read the local registry without polling. Inspect rows with `needs_review=1` for reused labels or reassigned trackers. The default file is `.gtfs/fleet.sqlite`. The live Compose worker uses `TRANSIT_FLEET_DB` in a private persistent volume. Keep the file out of exports. The worker health field `fleet` reports registry availability independently of rider data health. A failed write retries on the next incoming feed. See [private cutover scope](deploy/tripshot-access.md) before enabling this release.
 
+## LX on the map (3D.7E)
+
+Tap an LX bus pin with a matched route position to tilt and follow it. Pan or zoom to release the camera. Manually zooming to 16.5 or closer also shows nearby LX models without starting follow mode. The route overview retains the existing pins.
+
+The MapLibre layer loads Three.js and the [compact Axess](tools/axess/README.md) on demand. Each visible model uses the same motion clock and position as its pin. Heading samples six meters ahead and behind along the scheduled path. The bus represents the route, with no fleet number painted on it. Read the reported identity from the pin or details. Unmatched positions and unavailable 3D assets keep the existing markers. No new feed requests are needed.
+
+The stream browser tests use synthetic reports. Check sustained frame rate and thermal behavior on physical iPhones before widening coverage.
+
 ## Marker motion
 
 The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape. Catch-up lasts 500 ms plus 12 ms per metre of travel, capped at three seconds or the interval between fixes, whichever is shorter. Short hops finish sooner. The marker slows at the report. It waits there unless the following checks allow a brief estimate. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. This bounds animation delay only. GPS acquisition, provider refresh and network latency still affect the age of the reported position. TripShot arrival times and raw reports remain independent of this visual estimate.

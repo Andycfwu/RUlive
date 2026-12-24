@@ -101,6 +101,28 @@ function offsetAt(m: Motion, now: number) {
 export function position(m: Motion, now: number): Point {
   return m.to < 0 ? m.report.point : pointAt(m.track, offsetAt(m, now));
 }
+
+// Heading follows the scheduled direction even during a backwards correction.
+// Sample approximately one vehicle length across bends and wrap at a loop seam.
+export function roadPose(m: Motion, now: number) {
+  const { track } = m;
+  if (m.to < 0 || track.length < 12) return null;
+  const meters = offsetAt(m, now);
+  const sample = (d: number) =>
+    pointAt(
+      track,
+      track.loop
+        ? (d + track.length) % track.length
+        : Math.max(0, Math.min(d, track.length)),
+    );
+  const a = sample(meters - 6),
+    b = sample(meters + 6);
+  if (distance(a, b) < 1) return null;
+  return {
+    meters,
+    bearing: Math.atan2((b[0] - a[0]) * east, (b[1] - a[1]) * north),
+  };
+}
 export function endTime(m: Motion) {
   return m.start + m.duration + (m.prediction?.duration ?? 0);
 }

@@ -1,7 +1,7 @@
 import { pathFor } from "../app/geometry.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { endTime, position, updateMotion } from "../app/motion.ts";
+import { endTime, position, updateMotion, roadPose } from "../app/motion.ts";
 import { routes, distance } from "../app/network.ts";
 const pt = (x, y) => [x / 84500, y / 111100];
 const road = [pt(0, 0), pt(20, 0), pt(100, 0), pt(100, 0), pt(100, 100)];
@@ -235,4 +235,34 @@ test("a stale first observation cannot qualify a three-fix prediction", () => {
   assert.equal(m.prediction, undefined);
   m = updateMotion(m, fix(pt(450, 0), 145), straight, 45000, context);
   assert.ok(m.prediction);
+});
+
+test("LX axle direction follows the same motion clock around corners and off route", () => {
+  const m = updateMotion(start, fix(pt(100, 100), 115), road, 15000);
+  assert.equal(roadPose(m, 15000).bearing, Math.PI / 2);
+  assert.equal(roadPose(m, Infinity).bearing, 0);
+  assert.equal(roadPose(m, Infinity).meters, 200);
+  const turn = updateMotion(undefined, fix(pt(100, 0), 100), road, 0);
+  assert.ok(Math.abs(roadPose(turn, 0).bearing - Math.PI / 4) < 0.001);
+  assert.equal(
+    roadPose(updateMotion(m, fix(pt(600, 500), 130), road, 30000), 30000),
+    null,
+  );
+});
+test("heading straddles a loop seam and drops degenerate matches", () => {
+  const loop = [pt(0, 0), pt(60, 0), pt(60, 60), pt(0, 60), pt(0, 0)];
+  const m = updateMotion(undefined, fix(loop[0], 100), loop, 0);
+  assert.ok(Math.abs(roadPose(m, 0).bearing - (3 * Math.PI) / 4) < 0.001);
+  assert.equal(
+    roadPose(
+      updateMotion(
+        undefined,
+        fix(pt(60, 0), 100),
+        [pt(0, 0), pt(60, 0), pt(0, 0)],
+        0,
+      ),
+      0,
+    ),
+    null,
+  );
 });
