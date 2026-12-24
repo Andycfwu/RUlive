@@ -1,4 +1,4 @@
-import {createSearch} from '../../master-round-10-5/REG/out/search.mjs'
+import {createSearch} from '../../master-round-10-5/REG/search.mjs'
 const $=k=>document.getElementById(k),q=new URLSearchParams(location.search)
 async function start(){
  const res=await fetch('/search.json'),catalog=await res.json(),search=createSearch(catalog)

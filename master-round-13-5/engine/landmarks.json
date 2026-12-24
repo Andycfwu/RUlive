@@ -1,0 +1,137 @@
+{
+  "bridge:livingston": {
+    "sourceHash": "3015764f8ef39d6b7bf0c1e182f8f15549c0cbbcde63d134e3f2529be1e8ce0c",
+    "sha256": "ef5fa660512b271cd1eb11e4ba11477aa7fc7fc5d80dd50165e404834f0794eb",
+    "path": "assets/ef5fa660512b271cd1eb11e4ba11477aa7fc7fc5d80dd50165e404834f0794eb.glb",
+    "bytes": 52536,
+    "triangles": 2408,
+    "total": 5515,
+    "gzip": 22922
+  },
+  "building:3133": {
+    "sourceHash": "82041e9e364f8ba13d5e97daae1db920f4d7cdc48e5bb78c50ee358d036a571d",
+    "sha256": "4b4c8d5eb0bf489cc78aabf6cf1f9263f76e25168c66e4f08876d23bdf6f3ef7",
+    "path": "assets/4b4c8d5eb0bf489cc78aabf6cf1f9263f76e25168c66e4f08876d23bdf6f3ef7.glb",
+    "bytes": 309208,
+    "triangles": 14387,
+    "total": 55536,
+    "gzip": 134562
+  },
+  "building:3834": {
+    "sourceHash": "7f2c1e10dd32554f832c882d0d16404fabf8773dbc7a99b2ea36d73b48f07214",
+    "sha256": "fc0fd228d9866ec8df39f70d9d900977d10ae7e8b09caf27a763ca1b4c684dd8",
+    "path": "assets/fc0fd228d9866ec8df39f70d9d900977d10ae7e8b09caf27a763ca1b4c684dd8.glb",
+    "bytes": 973856,
+    "triangles": 35954,
+    "total": 148434,
+    "gzip": 488307
+  },
+  "building:4145": {
+    "sourceHash": "7b6afa0e00ddf871ae7a3cb92330a41709f0ca459bb3e352eb7ec8d2e9a3128f",
+    "sha256": "b835c2c34ff15c298cb8b306ac0d7833a356705bb1d0bb1f94915e25e63b77b9",
+    "path": "assets/b835c2c34ff15c298cb8b306ac0d7833a356705bb1d0bb1f94915e25e63b77b9.glb",
+    "bytes": 285904,
+    "triangles": 9353,
+    "total": 19200,
+    "gzip": 109764
+  },
+  "building:4146": {
+    "sourceHash": "a0bd718dccca2403518af11730be0e0ee490d00d04b14228c42ed71b7ea65f5e",
+    "sha256": "bd4852e84386890248d48c1f1eff67088e72556689cd49ee8998e261c65be3ab",
+    "path": "assets/bd4852e84386890248d48c1f1eff67088e72556689cd49ee8998e261c65be3ab.glb",
+    "bytes": 409876,
+    "triangles": 17990,
+    "total": 40610,
+    "gzip": 171518
+  },
+  "building:4147": {
+    "sourceHash": "b23bd785a1ab3b60fc49cc5b5ba22ef87b92476bf3d166a1309f956a7467885c",
+    "sha256": "4a9b9530ec0fa6f53135fbed9aeaa50246bccf21a8bce0ff7f2badfa756f8955",
+    "path": "assets/4a9b9530ec0fa6f53135fbed9aeaa50246bccf21a8bce0ff7f2badfa756f8955.glb",
+    "bytes": 245872,
+    "triangles": 9405,
+    "total": 21233,
+    "gzip": 100128
+  },
+  "building:4153": {
+    "sourceHash": "b300d0aa40dbc5a6a8b9e80a7f47a29659ab055eb6bfa89469e209b233794771",
+    "sha256": "45b0131a26cb2d9652dc99a6e3ed5f4b689623e6717d3d1ee0833bab9fa66092",
+    "path": "assets/45b0131a26cb2d9652dc99a6e3ed5f4b689623e6717d3d1ee0833bab9fa66092.glb",
+    "bytes": 528364,
+    "triangles": 18571,
+    "total": 45772,
+    "gzip": 218018
+  },
+  "building:4160": {
+    "sourceHash": "ddbaf58095cd2b0017ba47723751418b4d251a0a653745fb1ac0f73d0e9bde1e",
+    "sha256": "ce936a3df10b6bc76e870cdb2251eb4ad87908ef62831b64f3a0a6144cc9f611",
+    "path": "assets/ce936a3df10b6bc76e870cdb2251eb4ad87908ef62831b64f3a0a6144cc9f611.glb",
+    "bytes": 803964,
+    "triangles": 37621,
+    "total": 88622,
+    "gzip": 346384
+  },
+  "building:4176": {
+    "sourceHash": "7618baf1473626bb4681728de7694cc924c00e11e5e48a970e1704ade11c665d",
+    "sha256": "1e7334df9540e99c2394c5a83515df3facae9f85a750dd0fbd5e83d30bcff0a7",
+    "path": "assets/1e7334df9540e99c2394c5a83515df3facae9f85a750dd0fbd5e83d30bcff0a7.glb",
+    "bytes": 667532,
+    "triangles": 30027,
+    "total": 63565,
+    "gzip": 282627
+  },
+  "building:4177": {
+    "sourceHash": "c398a0499b955e92ff4e00305172ce951fcb258eaa300bf9c54c2dd3977d4321",
+    "sha256": "001b107f999571d8a8e67847ad658586a9b9842602dbc47214b97697d689a608",
+    "path": "assets/001b107f999571d8a8e67847ad658586a9b9842602dbc47214b97697d689a608.glb",
+    "bytes": 1213136,
+    "triangles": 45771,
+    "total": 90933,
+    "gzip": 481634
+  },
+  "building:4178": {
+    "sourceHash": "ffc10eca6ef878f42e819ae2ccbf426b08ec159b8f031291d9a27928d266b38b",
+    "sha256": "29eb54b20035d134834df32186a84456678b8e3210a3aad03435c5cc142437e8",
+    "path": "assets/29eb54b20035d134834df32186a84456678b8e3210a3aad03435c5cc142437e8.glb",
+    "bytes": 1872296,
+    "triangles": 54649,
+    "total": 97100,
+    "gzip": 595061
+  },
+  "building:4179": {
+    "sourceHash": "5ef828598a1a98bc1e2e9ec440e0e805d5bd64a4ae6d90f7b46cc5472aa7a865",
+    "sha256": "d55a56751cdbeb347f743c1e48f914c4e23c0598bd12416ffabef8f20a546856",
+    "path": "assets/d55a56751cdbeb347f743c1e48f914c4e23c0598bd12416ffabef8f20a546856.glb",
+    "bytes": 1090436,
+    "triangles": 38404,
+    "total": 81347,
+    "gzip": 423071
+  },
+  "building:4181": {
+    "sourceHash": "634c89d12ad6796c8ca62caa33374aac12f91a706f00d5a7e61a3c11796ca5f3",
+    "sha256": "36c4e6b51391a11a5dcf77a7fb6f7feb20cc0585dca5874fc0d105ddd5c9fa23",
+    "path": "assets/36c4e6b51391a11a5dcf77a7fb6f7feb20cc0585dca5874fc0d105ddd5c9fa23.glb",
+    "bytes": 994156,
+    "triangles": 36524,
+    "total": 69104,
+    "gzip": 388768
+  },
+  "building:6290": {
+    "sourceHash": "59b43fdc77107b542dddd59537c085478eb381d03c98d87a94a1315bc0972550",
+    "sha256": "7b5c6dea8dc4bb0342747088ab05c2091b138a4464338ade7b86923446dc35e7",
+    "path": "assets/7b5c6dea8dc4bb0342747088ab05c2091b138a4464338ade7b86923446dc35e7.glb",
+    "bytes": 259396,
+    "triangles": 12876,
+    "total": 38800,
+    "gzip": 110799
+  },
+  "building:8320": {
+    "sourceHash": "875ca04b722a5c391078c18fe06adfcd675285bcc0d793ad2481a42fb9d6abd7",
+    "sha256": "55daa3c7cc7460fbc9d41bb666103cc19f194972b65e9343b26d554226ef5006",
+    "path": "assets/55daa3c7cc7460fbc9d41bb666103cc19f194972b65e9343b26d554226ef5006.glb",
+    "bytes": 165596,
+    "triangles": 5179,
+    "total": 27012,
+    "gzip": 62808
+  }
+}

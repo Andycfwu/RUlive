@@ -83,3 +83,21 @@ vendor/
 !/master-round-13-5/modules/*/*.css
 !/master-round-13-5/modules/APP/index.html
 !/master-round-13-5/modules/APP/viewer.html
+
+# Five-campus renderer and integration. Only reviewed runtime lookups are tracked.
+!/master-round-13-5/engine/*.js
+!/master-round-13-5/engine/bundle.cjs
+!/master-round-13-5/engine/index.html
+!/master-round-13-5/engine/style.css
+!/master-round-13-5/engine/context-bounds.json
+!/master-round-13-5/engine/delivery.json
+!/master-round-13-5/engine/landmarks.json
+!/master-round-13-5/engine/volumes.json
+!/master-round-13-5/assemble.py
+!/master-round-13-5/meshdata.py
+!/master-round-13-5/repairs.py
+!/master-round-13-5/build.cjs
+!/master-round-13-5/server.cjs
+!/master-round-13-5/restart.sh
+!/master-round-13-5/Open RuLive.command
+!/master-round-10-5/REG/search.mjs
