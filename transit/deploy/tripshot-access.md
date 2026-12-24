@@ -11,6 +11,8 @@ One noncommercial private server for the owner's devices. Store the schedule and
 
 ## Verify and stop the private test
 
+The fleet registry introduced in 3D.7B.2 retains identity pairs beyond the short live cache. This extends beyond the original request above. Review that retention separately before deploying. The worker stores its SQLite database in the private Compose fleet volume. A normal shutdown preserves that volume. If removal is required, stop the stack and remove only the identified fleet volume after verifying its Compose project.
+
 The Ohio host runs one worker. The web app reads shared data only. The live image uses the [reviewed schedule build](../README.md#optional-approved-schedule-build). The [Ohio watchdog](operations.md) handles boot and recovery independently of Docker restart policies. Keep the operator opt-in out of Git.
 
 With the private tunnel open, run `node scripts/check-live.mjs <schedule-sha256> [stop-id]` from transit. The default stop is Livingston Plaza (10071). The check reads the deployed app, verifies both polling responses against the schedule, then waits for updated GPS and stop predictions over SSE. Empty lists are valid when the feeds advance. A timeout warrants checking the monitor and source timestamps. This check cannot establish prediction accuracy.

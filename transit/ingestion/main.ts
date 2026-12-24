@@ -4,6 +4,7 @@ import { load as vehicles } from "../core/vehicles.ts";
 import { load as predictions } from "../core/arrivals.ts";
 import { createFeed } from "./feed.ts";
 import { createStore } from "./redis.ts";
+import { createFleet } from "./fleet.ts";
 import network from "../app/gtfs.json" with { type: "json" };
 import { createMonitor } from "../core/monitor.ts";
 
@@ -21,12 +22,13 @@ if (
 const monitor = createMonitor("worker");
 const url = process.env.TRANSIT_REDIS_URL;
 const store = url ? createStore(url) : null;
+const fleet = demo ? null : createFleet();
 const buses = createFeed(
   "buses",
   demo
     ? async () =>
         fixture(Math.floor(Date.now() / 1000)).buses as Snapshot<"buses">
-    : vehicles,
+    : (signal) => vehicles(signal, fleet?.observe),
   Date.now,
   store?.write,
   monitor,
@@ -36,7 +38,7 @@ const arrivals = createFeed(
   demo
     ? async () =>
         fixture(Math.floor(Date.now() / 1000)).arrivals as Snapshot<"arrivals">
-    : predictions,
+    : (signal) => predictions(signal, fleet?.observe),
   Date.now,
   store?.write,
   monitor,
@@ -52,6 +54,7 @@ function health() {
     eta = arrivals.health();
   return {
     version: network.sha256,
+    fleet: fleet?.status() ?? "disabled",
     ok: [gps, eta].every(
       (f) =>
         f.status === "ok" &&
@@ -125,5 +128,6 @@ try {
     process.exitCode = 2;
   }
 } finally {
+  fleet?.close();
   store?.close();
 }

@@ -14,6 +14,10 @@ export function decode(bytes: Uint8Array, now: number) {
     throw new Error("Missing or stale full snapshot");
   return { timestamp, entity };
 }
+export type ObserveFeed = (
+  feed: ReturnType<typeof decode>,
+  now: number,
+) => void;
 export async function download<T>(
   endpoint: string,
   normalize: (bytes: Uint8Array) => T,

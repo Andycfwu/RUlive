@@ -1,6 +1,6 @@
 import index from "../.gtfs/trips.json" with { type: "json" };
 import snapshot from "../app/gtfs.json" with { type: "json" };
-import { decode, fresh, download } from "./realtime.ts";
+import { decode, fresh, download, type ObserveFeed } from "./realtime.ts";
 
 import type { Snapshot, Trip, Prediction, Disruption } from "./contracts.ts";
 const trips: Record<string, Trip> = index;
@@ -14,8 +14,10 @@ const patterns = new Map(
 export function normalize(
   bytes: Uint8Array,
   now = Date.now() / 1000,
+  observe?: ObserveFeed,
 ): Snapshot<"arrivals"> {
-  const { timestamp, entity } = decode(bytes, now);
+  const feed = decode(bytes, now);
+  const { timestamp, entity } = feed;
   const events = new Map<string, Prediction>();
   const notices = new Map<string, Disruption>();
   function flag(n: Disruption) {
@@ -101,6 +103,7 @@ export function normalize(
                 p.sequence == null ||
                 n.sequence === p.sequence))),
       );
+  observe?.(feed, now);
   return {
     timestamp,
     ...(notices.size ? { notices: [...notices.values()] } : {}),
@@ -109,6 +112,10 @@ export function normalize(
       .sort((a, b) => a.at - b.at),
   };
 }
-export function load(signal?: AbortSignal) {
-  return download(endpoint, normalize, signal);
+export function load(signal?: AbortSignal, observe?: ObserveFeed) {
+  return download(
+    endpoint,
+    (bytes) => normalize(bytes, Date.now() / 1000, observe),
+    signal,
+  );
 }

@@ -17,3 +17,8 @@ services:
     <<: *approved
     environment:
       TRANSIT_ALLOW_COLLECTION: ${TRANSIT_ALLOW_COLLECTION:-no}
+      TRANSIT_FLEET_DB: /var/lib/rulive-fleet/fleet.sqlite
+    volumes:
+      - fleet:/var/lib/rulive-fleet
+volumes:
+  fleet:

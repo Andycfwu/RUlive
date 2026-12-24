@@ -31,5 +31,6 @@ COPY core ./core
 COPY api ./api
 COPY ingestion ./ingestion
 COPY scripts/load-profile.mjs scripts/probe.mjs scripts/monitor.mjs ./scripts/
+RUN install -d -m 0700 -o node -g node /var/lib/rulive-fleet
 USER node
 CMD ["node","node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","4188"]

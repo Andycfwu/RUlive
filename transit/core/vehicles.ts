@@ -1,4 +1,4 @@
-import { decode, fresh, download } from "./realtime.ts";
+import { decode, fresh, download, type ObserveFeed } from "./realtime.ts";
 import index from "../.gtfs/trips.json" with { type: "json" };
 
 import type { Snapshot, Trip, Vehicle } from "./contracts.ts";
@@ -8,8 +8,10 @@ const endpoint =
 export function normalize(
   bytes: Uint8Array,
   now = Date.now() / 1000,
+  observe?: ObserveFeed,
 ): Snapshot<"buses"> {
-  const { timestamp, entity } = decode(bytes, now);
+  const feed = decode(bytes, now);
+  const { timestamp, entity } = feed;
   const buses = new Map<string, Vehicle>();
   for (const item of entity) {
     const v = item.vehicle;
@@ -39,8 +41,13 @@ export function normalize(
       time,
     });
   }
+  observe?.(feed, now);
   return { timestamp, buses: [...buses.values()] };
 }
-export function load(signal?: AbortSignal) {
-  return download(endpoint, normalize, signal);
+export function load(signal?: AbortSignal, observe?: ObserveFeed) {
+  return download(
+    endpoint,
+    (bytes) => normalize(bytes, Date.now() / 1000, observe),
+    signal,
+  );
 }
