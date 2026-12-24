@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three": "0.181.2"
+  },
+  "name": "rulive-axess",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node build.mjs 2742 LX compact"
+  },
+  "private": true
+}
