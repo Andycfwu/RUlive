@@ -66,3 +66,17 @@ test("concurrent callers share one snapshot or failure", async () => {
   await assert.rejects(fail);
   assert.equal(count, 2);
 });
+test("conflicting labels in one feed retain the newest location without claiming a model", () => {
+  const rows = [
+    { timestamp: 995, vehicle: { id: "test", label: "4057" } },
+    { timestamp: 996, vehicle: { id: "test" } },
+    { timestamp: 997, vehicle: { id: "test", label: "4058" } },
+  ];
+  for (const order of [rows, [...rows].reverse()]) {
+    const { buses } = normalize(feed(order), 1000);
+    assert.equal(buses.length, 1);
+    assert.equal(buses[0].time, 997);
+    assert.equal(buses[0].label, "4058");
+    assert.equal(buses[0].identity, "conflict");
+  }
+});

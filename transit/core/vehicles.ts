@@ -13,6 +13,7 @@ export function normalize(
   const feed = decode(bytes, now);
   const { timestamp, entity } = feed;
   const buses = new Map<string, Vehicle>();
+  const labels = new Map<string, string>();
   for (const item of entity) {
     const v = item.vehicle;
     const id = v?.vehicle?.id;
@@ -32,10 +33,18 @@ export function normalize(
       !(lat > 40.4 && lat < 40.6 && lon > -74.6 && lon < -74.35)
     )
       continue;
-    if (buses.has(id) && buses.get(id)!.time >= time) continue;
+    const previous = buses.get(id);
+    const label = v.vehicle?.label || null;
+    // A tracker can appear in several entities. Keep the newest coordinate
+    // even if labels disagree, but never trust its exterior assignment.
+    if (label && !labels.has(id)) labels.set(id, label);
+    if (previous && label && labels.get(id) !== label)
+      previous.identity = "conflict";
+    if (previous && previous.time >= time) continue;
     buses.set(id, {
       id,
-      label: v.vehicle?.label || null,
+      label,
+      ...(previous?.identity ? { identity: previous.identity } : {}),
       ...trips[trip],
       point: [lon, lat],
       time,

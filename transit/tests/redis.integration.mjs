@@ -99,3 +99,10 @@ test("a disconnected reader reconnects without polling TripShot", async (t) => {
   );
   assert.equal(await b.read("buses"), null);
 });
+test("Redis shares only the pair decision with the unchanged active bus", async (t) => {
+  const { a, b } = await clients(t);
+  const time = seconds();
+  const row = { time, id: "fixture", label: "4057", identity: "paired" };
+  await a.write("buses", { timestamp: time, buses: [row] });
+  assert.deepEqual((await b.read("buses")).buses, [row]);
+});

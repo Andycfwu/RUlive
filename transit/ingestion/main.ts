@@ -4,6 +4,7 @@ import { load as vehicles } from "../core/vehicles.ts";
 import { load as predictions } from "../core/arrivals.ts";
 import { createFeed } from "./feed.ts";
 import { createStore } from "./redis.ts";
+import { identityGuard } from "./identities.ts";
 import { createFleet } from "./fleet.ts";
 import network from "../app/gtfs.json" with { type: "json" };
 import { createMonitor } from "../core/monitor.ts";
@@ -24,12 +25,15 @@ const url = process.env.TRANSIT_REDIS_URL;
 const store = url ? createStore(url) : null;
 const fleet =
   demo || process.env.TRANSIT_DISABLE_FLEET === "yes" ? null : createFleet();
+const checkIds = identityGuard(
+  demo ? "" : process.env.TRANSIT_FLEET_REFERENCES,
+);
 const buses = createFeed(
   "buses",
   demo
     ? async () =>
         fixture(Math.floor(Date.now() / 1000)).buses as Snapshot<"buses">
-    : (signal) => vehicles(signal, fleet?.observe),
+    : async (signal) => checkIds(await vehicles(signal, fleet?.observe)),
   Date.now,
   store?.write,
   monitor,

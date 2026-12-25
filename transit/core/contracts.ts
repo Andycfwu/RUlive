@@ -5,6 +5,7 @@ export type Trip = { route: string; pattern: number };
 export type Vehicle = Trip & {
   id: string;
   label: string | null;
+  identity?: "paired" | "conflict";
   point: Point;
   time: number;
 };

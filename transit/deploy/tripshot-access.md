@@ -33,3 +33,9 @@ sudo docker compose --env-file release.env -f compose.yaml -f compose.live.yaml 
 For rollback, switch to the previous synthetic release's transit directory and run `sudo docker compose up --no-build -d --wait`. Verify the DEMO badge and run `node scripts/check-stack.mjs` through the tunnel. Never mix live and synthetic feeds or run a second collector.
 
 Review any provider response against schedule storage, refresh, polling limits, attribution, caching and private display. Keep correspondence outside Git. Public distribution requires a separate review.
+
+## Reviewed vehicle identities
+
+3D.7H can check an existing, privately reviewed crosswalk without enabling SQLite or changing the polling cadence. On the live worker only, the optional `TRANSIT_FLEET_REFERENCES` value is a comma-separated set of `label:digest` pairs. The digest is the lowercase SHA-256 hex of the exact UTF-8 TripShot vehicle ID without a newline. Preserve the exact label including any suffix. Keep this value in the restricted live environment file. Do not put the crosswalk or its digests in Git, a browser bundle, or a build argument. A digest still permits matching a known tracker.
+
+The worker rejects duplicate references at startup. A known tracker with a new label, or a known number on another tracker, is marked as a conflict. The active GPS snapshot can carry an optional `identity` decision of `paired` or `conflict`. Neither establishes a physical bus identity. Unreviewed pairs pass through with no decision. The worker never adds to the reference list. Keep `TRANSIT_DISABLE_FLEET=yes` to leave historical collection off.
