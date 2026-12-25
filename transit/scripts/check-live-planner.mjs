@@ -47,6 +47,8 @@ for (const engine of [chromium, webkit]) {
         assets.add(url.pathname);
     });
     await page.goto(origin, { waitUntil: "domcontentloaded" });
+    // Wait for the client-only map before tapping server-rendered controls.
+    await page.locator(".map").waitFor({ state: "attached" });
     await expect(
       page.getByRole("button", { name: "Search stops and routes" }),
     ).toBeVisible();
@@ -102,6 +104,7 @@ for (const engine of [chromium, webkit]) {
     await tap("Trip details");
     await tap("Close");
     await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(".map").waitFor({ state: "attached" });
     await tap("Search stops and routes");
     await tap("Saved trips and classes");
     await expect(page.locator(".saved-panel")).toContainText("Scott Hall");

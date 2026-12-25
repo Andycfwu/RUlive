@@ -272,6 +272,10 @@ test("LX simulation runs independently of live data", async ({
   await page.goto("/lx-test", { waitUntil: "domcontentloaded" });
   const follow = page.getByRole("button", { name: "LX simulation · Follow" });
   await expect(follow).toBeVisible();
+  // Server-rendered buttons appear before hydration on a cold connection.
+  await expect(page.getByLabel("LX bus Simulation")).toBeAttached({
+    timeout: 15000,
+  });
   if (browserName === "chromium") {
     const model = page.locator(".bus[data-lx-model]");
     await expect(model).toBeVisible({ timeout: 15000 });
