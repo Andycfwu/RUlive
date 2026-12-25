@@ -154,6 +154,7 @@ export function updateMotion(
     previous.track === track &&
     previous.report.route === report.route &&
     previous.report.pattern === report.pattern &&
+    previous.report.label === report.label &&
     previous.report.id === report.id;
   if (same && report.time <= previous.report.time) return previous;
   const candidates = matches(track, report.point);

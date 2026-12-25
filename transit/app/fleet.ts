@@ -23,7 +23,7 @@ export type Appearance = {
 };
 
 function candidate(label: string): Variant {
-  // The five published E-suffix units have numeric reports as well. Leave
+  // The published electric group includes suffix-free feed labels. Leave
   // their on-bus digits untouched. Do not normalize any other suffix.
   if (/^405[4-8]E?$/.test(label)) return "electric";
   if (!/^[1-9]\d{3,4}$/.test(label)) return "generic";
@@ -43,7 +43,7 @@ function candidate(label: string): Variant {
 // Check all visible feeds before filtering down to the chosen route. Conflicts
 // suppress the paint, not the GPS fix. No rider-side history or extra requests.
 export function fleetAppearance(
-  buses: readonly Vehicle[],
+  buses: readonly Pick<Vehicle, "id" | "label" | "identity">[],
   arrivals: readonly Prediction[] = [],
   selected?: Vehicle | Prediction,
 ) {

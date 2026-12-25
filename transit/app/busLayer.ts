@@ -6,16 +6,20 @@ import {
 } from "maplibre-gl";
 import {
   Camera,
+  CanvasTexture,
   DirectionalLight,
   Group,
   HemisphereLight,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
   type MeshStandardMaterial,
   Scene,
   WebGLRenderer,
 } from "three";
-import { axess, fleetPaint } from "../tools/axess/model.mjs";
+import type { Variant } from "./fleet";
+import { coach, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
 
 export type FleetPin = {
@@ -23,10 +27,39 @@ export type FleetPin = {
   motion: Motion;
   frameTime: number;
   modelEligible: boolean;
+  variant: Variant;
+  number: string;
+  selected: boolean;
+  paintKey: string;
 };
 
-// All routes share one compact geometry and the map's existing WebGL context.
-// Fleet IDs stay on the pins, as the vehicle body is illustrative.
+// A soft contact patch seats the wheels on the road without a shadow pass.
+function footprint() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 96;
+  canvas.height = 320;
+  const ctx = canvas.getContext("2d")!;
+  for (let i = 1; i < 15; i++) {
+    ctx.fillStyle = "rgba(16,22,30,0.037)";
+    ctx.beginPath();
+    ctx.roundRect(i, i, canvas.width - 2 * i, canvas.height - 2 * i, 12);
+    ctx.fill();
+  }
+  const mesh = new Mesh(
+    new PlaneGeometry(1, 1),
+    new MeshBasicMaterial({
+      map: new CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0.06, 0.018, 0.075);
+  return mesh;
+}
+
+// Within one map context, share running gear and body geometry. The paint
+// holds both sign and number and is released when its last bus disappears.
 export function busLayer(
   fleet: ReadonlyMap<string, FleetPin>,
   dark: boolean,
@@ -36,33 +69,55 @@ export function busLayer(
     local = new Matrix4();
   const models = new Map<
     string,
-    { model: Group; pin: HTMLElement; route: string }
+    { model: Group; pin: HTMLElement; key: string }
   >();
+  const templates = new Map<Variant, Group>();
   const paints = new Map<string, MeshStandardMaterial>();
-  function createModel(route: string) {
-    if (!prototype) {
-      prototype = axess("", route, true);
+  let shadow: ReturnType<typeof footprint> | undefined;
+  function createModel({
+    paintKey,
+    variant,
+    number,
+    selected,
+    motion,
+  }: FleetPin) {
+    const geometry: Variant =
+      variant === "xd40-panel" || variant === "xd40-stripes"
+        ? "xd40"
+        : variant === "shuttle-blue"
+          ? "shuttle"
+          : variant === "axess-23" || variant === "generic"
+            ? "axess"
+            : variant;
+    let template = templates.get(geometry);
+    if (!template) {
+      template = coach(geometry);
+      templates.set(geometry, template);
     }
-    const model = prototype.clone();
-    // Only the painted shell differs between routes. Wheel and trim materials
-    // and all geometry remain shared, including when a bus changes assignment.
-    if (route !== prototype.userData.display) {
-      let paint = paints.get(route);
-      if (!paint) {
-        paint = fleetPaint("", route, true);
-        paints.set(route, paint);
-      }
-      const shell = model.getObjectByName("Coachwork") as Mesh;
-      shell.material = paint;
-      model.userData.display = route;
+    const model = template.clone();
+    const route = motion.report.route;
+    let paint = paints.get(paintKey);
+    if (!paint) {
+      paint = fleetPaint(number, route, true, variant, selected ? 1024 : 512);
+      paints.set(paintKey, paint);
     }
+    (model.getObjectByName("Coachwork") as Mesh).material = paint;
+    Object.assign(model.userData, {
+      variant,
+      display: route,
+      reference: number,
+    });
+    shadow ??= footprint();
+    const contact = shadow.clone();
+    contact.scale.set(3.5, model.userData.length + 1.13, 1);
+    model.add(contact);
     return model;
   }
-  function releasePaint(route: string) {
-    const paint = paints.get(route);
+  function releasePaint(key: string) {
+    const paint = paints.get(key);
     paint?.map?.dispose();
     paint?.dispose();
-    paints.delete(route);
+    paints.delete(key);
   }
   const sun = new DirectionalLight(0xfff9eb, dark ? 1.3 : 2);
   sun.position.set(-8, 14, -6);
@@ -74,31 +129,36 @@ export function busLayer(
     ),
     sun,
   );
-  let prototype: Group | undefined, renderer: WebGLRenderer | undefined;
+  let renderer: WebGLRenderer | undefined;
   function remove(id: string) {
     const entry = models.get(id);
     if (!entry) return;
-    entry.pin.removeAttribute("data-bus-model");
+    delete entry.pin.dataset.busModel;
+    delete entry.pin.dataset.busVariant;
+    delete entry.pin.dataset.busNumber;
     entry.pin.style.removeProperty("--bus-lift");
     scene.remove(entry.model);
     models.delete(id);
-    if (
-      paints.has(entry.route) &&
-      !Array.from(models.values()).some((m) => m.route === entry.route)
-    )
-      releasePaint(entry.route);
+    if (![...models.values()].some((m) => m.key === entry.key))
+      releasePaint(entry.key);
   }
   function dispose() {
     for (const id of models.keys()) remove(id);
-    for (const route of paints.keys()) releasePaint(route);
-    prototype?.traverse((m) => {
-      if (m instanceof Mesh) {
-        m.geometry.dispose();
-        m.material.map?.dispose();
-        m.material.dispose();
-      }
-    });
-    prototype = undefined;
+    for (const key of paints.keys()) releasePaint(key);
+    const resources = new Set<{ dispose(): void }>();
+    for (const template of templates.values())
+      template.traverse((m) => {
+        if (m instanceof Mesh) {
+          resources.add(m.geometry);
+          resources.add(m.material);
+        }
+      });
+    for (const resource of resources) resource.dispose();
+    templates.clear();
+    shadow?.geometry.dispose();
+    shadow?.material.map?.dispose();
+    shadow?.material.dispose();
+    shadow = undefined;
     renderer?.dispose();
     renderer = undefined;
   }
@@ -126,7 +186,7 @@ export function busLayer(
           if (
             zoom < 16.5 ||
             !target?.modelEligible ||
-            target.motion.report.route !== entry.route ||
+            target.paintKey !== entry.key ||
             target.marker.getElement() !== entry.pin
           )
             remove(id);
@@ -159,10 +219,8 @@ export function busLayer(
           .multiply(local);
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         const canvas = map.getCanvas();
-        for (const [
-          id,
-          { marker, motion, frameTime, modelEligible },
-        ] of fleet) {
+        for (const [id, bus] of fleet) {
+          const { marker, motion, frameTime, modelEligible } = bus;
           if (!modelEligible) continue;
           const ll = marker.getLngLat(),
             p = map.project(ll);
@@ -179,15 +237,19 @@ export function busLayer(
           }
           let entry = models.get(id);
           if (!entry) {
-            const route = motion.report.route;
+            // Bound atlas memory in a crowd. Extra pins remain selectable.
+            if (!bus.selected && models.size >= 12) continue;
             entry = {
-              model: createModel(route),
+              model: createModel(bus),
               pin: marker.getElement(),
-              route,
+              key: bus.paintKey,
             };
             models.set(id, entry);
             scene.add(entry.model);
             entry.pin.dataset.busModel = entry.model.userData.display;
+            entry.pin.dataset.busVariant = entry.model.userData.variant;
+            if (bus.number)
+              entry.pin.dataset.busNumber = entry.model.userData.reference;
           }
           const { model, pin } = entry;
           const at = MercatorCoordinate.fromLngLat(ll);

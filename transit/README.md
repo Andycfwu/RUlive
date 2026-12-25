@@ -38,13 +38,17 @@ The live ingestion worker reuses the decoded vehicle and trip-update feeds at th
 
 Run `node ingestion/fleet.ts` in the worker environment to read the local registry without polling. Inspect rows with `needs_review=1` for reused labels or reassigned trackers. The default file is `.gtfs/fleet.sqlite`. The live Compose worker uses `TRANSIT_FLEET_DB` in a private persistent volume. Keep the file out of exports. The worker health field `fleet` reports registry availability independently of rider data health. A failed write retries on the next incoming feed. See [private cutover scope](deploy/tripshot-access.md) before enabling this release.
 
-## 3D buses on all routes (3D.7G)
+## 3D buses on all routes (3D.7H)
 
-Tap any bus pin with a matched route position to tilt and follow it. Pan or zoom to release the camera. Manually zooming to 16.5 or closer also shows nearby bus models without starting follow mode. The route overview retains the existing pins.
+Tap a bus marker to follow it with a tilted map and a compact identity strip. Pinch to zoom, rotate with two fingers, or drag with two fingers to change pitch. Turning the view manually holds that angle. Tap the compass for north. Pan to explore, then tap Follow bus to resume. Tap or swipe up on the strip to see times and stops. Collapse the sheet to return to the bus. Exit restores the previous camera and route selection. An arrival in the list opens details first. A matching GPS fix adds View bus on map.
 
-The MapLibre layer loads Three.js and the [compact Axess](tools/axess/README.md) on demand. All routes share geometry. Each nearby route gets its own sign texture, including seasonal services and shuttles. Each visible model uses the same motion clock and position as its pin. Heading samples six meters ahead and behind along the scheduled path. The bus represents the route, with no fleet number painted on it. Read the reported identity from the pin or details. Unmatched positions and unavailable 3D assets keep the existing markers. No new feed requests are needed.
+A matched scheduled path determines the heading and motion. The marker, camera and wheels share one animation clock. Reduced motion suppresses interpolation and automatic rotation. Missing GPS, missing shapes, off-route coordinates, and unavailable 3D graphics never generate replacement positions. A valid unmatched fix retains its ordinary marker. A missing fix removes it.
 
-The stream browser tests use synthetic reports. Check sustained frame rate and thermal behavior on physical iPhones during live testing.
+[Model sources and offline viewer](tools/axess/README.md) describe the five families and dated reference photos. The confirmed data is the reported label and tracker. Exterior matches are estimates. [Fleet selection](app/fleet.ts) uses a conservative catalog, separate number-specific finishes, the active GPS and ETA reports, and optional [reviewed pair checks](deploy/tripshot-access.md#reviewed-vehicle-identities). Duplicate numbers, changed identities and disputed labels receive a generic unnumbered model. The synthetic LX test is separate from the rider app and never starts a transit subscription.
+
+Three.js loads on selection or a manual close zoom. Nearby models share the MapLibre WebGL context and geometry, with a 512-pixel paint atlas per visible number and route. The rider view limits overview models to 12 and leaves remaining pins selectable. Following a bus uses a single 1024-pixel atlas. Zoom below 16.5 restores pins. No additional TripShot requests or historical collection are needed.
+
+For local performance checks, point `TEST_URL` at a loopback production build. Run `npm run bench:mobile` for cold opening and isolation, then `node scripts/bench-bus.mjs` for the moving view. Both use synthetic feed data and blank base tiles. The latter samples browser animation callbacks, recorded gaps, model readiness, WebGL output changes and a single shared canvas. It includes Chromium with a 4× CPU slowdown and a WebKit viewport. These timings do not measure a physical iPhone, GPU throughput, mobile data or sustained thermal behavior.
 
 ## Marker motion
 

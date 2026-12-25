@@ -8,6 +8,7 @@ import {
   type ReactElement,
 } from "react";
 import { useRealtime, useArrivals, type Vehicle } from "./useRealtime";
+import { fleetAppearance, models } from "./fleet";
 import { useLocation } from "./useLocation";
 import dynamic from "next/dynamic";
 import {
@@ -132,6 +133,12 @@ export default function Home() {
   const tracked = !vehicle
     ? undefined
     : feed.buses.find((b) => b.id === vehicle.id && b.route === route?.id);
+  const inspected = watching || panel === "bus" ? vehicle : undefined;
+  const appearances = useMemo(
+    () => fleetAppearance(feed.buses, arrivalFeed.rows, inspected),
+    [feed.buses, arrivalFeed.rows, inspected],
+  );
+  const appearance = tracked && appearances.get(tracked.id);
   const [query, setQuery] = useState("");
   const { fix, following, message, stopTracking, toggleLocation } =
     useLocation();
@@ -507,7 +514,7 @@ export default function Home() {
     : panel === "preview"
       ? "journey"
       : "board";
-  const shownLabel = tracked?.label ?? vehicle?.label;
+  const shownLabel = tracked ? tracked.label : vehicle?.label;
   const icons = { Light: Sun, Dark: Moon, System: dark ? Moon : Sun };
   const ThemeIcon = dark ? Moon : Sun;
   return (
@@ -528,6 +535,7 @@ export default function Home() {
         user={user}
         onStop={chooseStop}
         buses={feed.buses}
+        appearances={appearances}
         clockOffset={feed.clockOffset}
         onBus={inspect}
       />
@@ -1021,6 +1029,17 @@ export default function Home() {
                     new Date(tracked.time * 1000).toLocaleTimeString() +
                     " · Map movement estimated"
                   : "Position no longer available on this route"}
+              </p>
+            )}
+            {appearance && (
+              <p className="bus-type">
+                {appearance.evidence === "conflict"
+                  ? "Fleet identity uncertain · Generic model"
+                  : appearance.variant === "generic"
+                    ? "Bus type unknown · Generic model"
+                    : "Likely " +
+                      models[appearance.variant] +
+                      " · Illustrative exterior"}
               </p>
             )}
             {!synthetic && (

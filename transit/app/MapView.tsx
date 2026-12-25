@@ -8,6 +8,7 @@ import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
 import { distance } from "./network";
 import { endTime, updateMotion, position } from "./motion";
+import type { Appearance } from "./fleet";
 import type { FleetPin } from "./busLayer";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
@@ -26,6 +27,7 @@ type Props = {
   onExitBus?: () => void;
   preview?: Preview;
   buses: Vehicle[];
+  appearances?: ReadonlyMap<string, Appearance>;
   clockOffset: number;
   dark: boolean;
   visible: Route[];
@@ -41,6 +43,7 @@ export default function MapView(props: Props) {
   const [error, setError] = useState(false);
   const { dark, visible, stop, user, focus, preview, inspectBus, onExitBus } =
     props;
+  const immersive = !!inspectBus && !!onExitBus;
   const selectedPattern = inspectBus
     ? props.buses.find((b) => b.id === inspectBus)?.pattern
     : undefined;
@@ -82,7 +85,7 @@ export default function MapView(props: Props) {
     map.setStyle(campusStyle(dark), { diff: false });
   }, [map, dark]);
   useEffect(() => {
-    if (!map) return;
+    if (!map || immersive) return;
     const labels: Marker[] = [];
     for (const [name, x, y] of [
       ["Busch", -74.459, 40.528],
@@ -97,7 +100,7 @@ export default function MapView(props: Props) {
       labels.push(new Marker({ element: label }).setLngLat([x, y]).addTo(map));
     }
     return () => labels.forEach((label) => label.remove());
-  }, [map]);
+  }, [map, immersive]);
 
   // Preserve shared stops (including the selected label) across route changes.
   const keyboardBus = useRef<string | null>(null);
@@ -111,8 +114,9 @@ export default function MapView(props: Props) {
   }, [map]);
   useEffect(() => {
     if (!map) return;
-    const ids = new Set(visible.flatMap((r) => r.ids));
-    ids.add(stop);
+    // Hidden MapLibre markers still reproject on every camera frame.
+    const ids = new Set(immersive ? [] : visible.flatMap((r) => r.ids));
+    if (!immersive) ids.add(stop);
     for (const [i, marker] of stations.current) {
       if (!ids.has(i)) {
         marker.remove();
@@ -144,7 +148,7 @@ export default function MapView(props: Props) {
         el.append(tag);
       } else if (i !== stop && el.firstChild) el.replaceChildren();
     }
-  }, [map, visible, stop]);
+  }, [map, visible, stop, immersive]);
   useEffect(() => {
     if (!map || preview) return;
     function paint() {
@@ -432,7 +436,16 @@ export default function MapView(props: Props) {
           .setLngLat(position(motion, now))
           .addTo(map);
       }
+      const { variant, number } = props.appearances?.get(bus.id) ?? {
+        variant: "generic",
+        number: "",
+      };
+      const selected = inspectBus === bus.id;
       const entry = {
+        variant,
+        number,
+        selected,
+        paintKey: [variant, number, selected, bus.route].join("/"),
         marker,
         motion,
         frameTime: now,
@@ -456,7 +469,7 @@ export default function MapView(props: Props) {
         );
       }
       const el = marker.getElement();
-      el.tabIndex = inspectBus && onExitBus ? -1 : 0;
+      el.tabIndex = immersive ? -1 : 0;
       el.lastChild!.textContent = route.id;
       el.title = route.id + " bus " + (bus.label ?? "");
       el.setAttribute("aria-label", el.title);
@@ -507,9 +520,11 @@ export default function MapView(props: Props) {
     map,
     visible,
     props.buses,
+    props.appearances,
     props.clockOffset,
     preview,
     inspectBus,
+    immersive,
     follow,
   ]);
   useEffect(() => {
@@ -526,6 +541,11 @@ export default function MapView(props: Props) {
     props.buses.some((b) =>
       visible.some((r) => r.id === b.route && r.patterns[b.pattern]),
     );
+  // Start the chunk during the tilt. Selection must not tear down the
+  // renderer. Its geometry and context state serve every subsequent tap.
+  useEffect(() => {
+    if (inspectBus && showModels) void import("./busLayer").catch(() => {});
+  }, [inspectBus, showModels]);
   useEffect(() => {
     if (!map || !showModels) return;
     let cancelled = false,
@@ -569,14 +589,14 @@ export default function MapView(props: Props) {
     };
   }, [map, showModels, dark]);
   useEffect(() => {
-    if (!map || !user) return;
+    if (!map || !user || immersive) return;
     const el = document.createElement("div");
     el.className = "gps";
     const pin = new Marker({ element: el }).setLngLat(user).addTo(map);
     return () => {
       pin.remove();
     };
-  }, [map, user]);
+  }, [map, user, immersive]);
   return (
     <>
       <div ref={host} className="map" />

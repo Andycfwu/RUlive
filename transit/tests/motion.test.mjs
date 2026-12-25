@@ -280,3 +280,20 @@ test("every imported bus pattern supports a finite 3D heading on its path", () =
       );
     }
 });
+
+test("a changed fleet label on the same tracker starts at its new fix", () => {
+  const first = updateMotion(
+    undefined,
+    { ...fix(road[0], 100), label: "4057" },
+    road,
+    0,
+  );
+  const next = updateMotion(
+    first,
+    { ...fix(road[1], 115), label: "4058" },
+    road,
+    15000,
+  );
+  assert.equal(next.duration, 0);
+  at(next, 15000, road[1]);
+});

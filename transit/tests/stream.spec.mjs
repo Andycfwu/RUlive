@@ -298,6 +298,8 @@ test("LX simulation runs independently of live data", async ({
     await expect(model).toBeVisible({ timeout: 15000 });
     await page.mouse.move(195, 240);
     await page.mouse.down();
+    // Cross several simulated position frames before the first drag event.
+    await page.waitForTimeout(240);
     await page.mouse.move(165, 240, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(1200);
@@ -430,12 +432,17 @@ test("phone bus view keeps the map clear, expands on swipe and restores the prio
   await emit(page, "snapshot", { ...snapshot, buses: report });
   const pin = page.getByLabel("LX bus 2742");
   await expect(pin).toBeVisible();
+  const beforePan = await pin.boundingBox();
   await page.mouse.move(170, 248);
   await page.mouse.down();
   await page.mouse.move(192, 268, { steps: 10 });
+  // Hold at the destination. A fast synthetic fling can throw the marker
+  // outside the 320px viewport before this test has a chance to tap it.
+  await page.waitForTimeout(280);
   await page.mouse.up();
-  await page.waitForTimeout(700);
+  await expect(pin).toBeInViewport();
   const original = await pin.boundingBox();
+  expect(original.x - beforePan.x).toBeGreaterThan(10);
   await pin.tap();
   await expect(pin).toHaveAttribute("data-bus-model", "LX", { timeout: 12000 });
   await expect(page.getByLabel("Point map north")).toBeVisible();
@@ -533,4 +540,163 @@ test("two-finger orbit and pinch keep the selected bus centered", async ({
   await expect(page.getByLabel("Follow bus")).toHaveCount(0);
   const box = await pin.boundingBox();
   expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(3);
+});
+
+test("a phone shows candidate exteriors, preserves electric labels, and removes paint on a conflicting identity", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 320, height: 568 });
+  const calls = await setup(page, "All Campus", "2026-12-25");
+  const bus = {
+    route: "All Campus",
+    id: "sample-ev",
+    label: "4058",
+    identity: "paired",
+    point: [-74.4394, 40.52433],
+    pattern: 0,
+    time: 1000,
+  };
+  const report = (time, change) => ({
+    timestamp: time,
+    now: time,
+    buses: [{ ...bus, time, ...change }],
+  });
+  await emit(page, "snapshot", { ...snapshot, buses: report(1000) });
+  const pin = page.locator(".bus");
+  await pin.tap();
+  await expect(pin).toHaveAttribute("data-bus-variant", "electric", {
+    timeout: 12000,
+  });
+  await expect(pin).toHaveAttribute("data-bus-number", "4058");
+  await expect(page.locator(".bus-strip")).toContainText("#4058");
+  await expect(page.locator(".bus-strip")).not.toContainText("4058E");
+  await page.getByLabel("Show bus details").tap();
+  await expect(page.locator(".bus-type")).toHaveText(
+    "Likely Gillig electric · Illustrative exterior",
+  );
+  await emit(page, "buses", report(1015, { identity: "conflict" }));
+  await expect(pin).toHaveAttribute("data-bus-variant", "generic");
+  await expect(pin).not.toHaveAttribute("data-bus-number");
+  await expect(page.locator(".bus-type")).toContainText(
+    "Fleet identity uncertain",
+  );
+  await emit(page, "buses", report(1030));
+  await expect(pin).toHaveAttribute("data-bus-number", "4058");
+  await emit(
+    page,
+    "buses",
+    report(1045, { label: "2501", identity: undefined }),
+  );
+  await expect(pin).toHaveAttribute("data-bus-variant", "generic");
+  await expect(page.locator(".sheet h1")).toContainText("2501");
+  await page.getByLabel("Collapse panel").tap();
+  await page.getByLabel("Exit bus view").tap();
+  await page.waitForTimeout(550);
+  await page.getByLabel("All Campus bus 2501").tap();
+  await expect(pin).toHaveAttribute("data-bus-variant", "xd40-silver");
+  await expect(pin).toHaveAttribute("data-bus-number", "2501");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
+  await expect(pin).toHaveAttribute("data-bus-variant", "xd40-silver");
+  await emit(page, "buses", report(1060, { label: null, identity: undefined }));
+  await expect(pin).toHaveAttribute("data-bus-variant", "generic");
+  await expect(pin).not.toHaveAttribute("data-bus-number");
+  await expect(page.locator(".bus-strip")).not.toContainText("2501");
+  await emit(page, "buses", { timestamp: 1075, now: 1075, buses: [] });
+  await expect(page.locator(".bus-strip")).toContainText("GPS unavailable");
+  expect(
+    await page
+      .locator(".bus-strip .handle")
+      .evaluate((n) => n.scrollWidth <= n.clientWidth),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+  expect(calls).toEqual([]);
+});
+
+test("repeated close-ups reuse the map renderer and release the previous number texture", async ({
+  page,
+}) => {
+  // Isolate WebGL resource counts from variable tile content and latency.
+  await page.route("https://tiles.openfreemap.org/**", (r) => {
+    const headers = { "access-control-allow-origin": "*" };
+    return new URL(r.request().url()).pathname === "/planet"
+      ? r.fulfill({
+          headers,
+          json: {
+            tilejson: "3.0.0",
+            tiles: ["https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf"],
+            maxzoom: 14,
+          },
+        })
+      : r.fulfill({ headers, status: 204, body: "" });
+  });
+  await page.addInitScript(() => {
+    const counts = (window.resources = { paints: 0, shadowUploads: 0 });
+    const gl = WebGL2RenderingContext.prototype;
+    const paints = new WeakSet();
+    // Track only our two canvas uploads. The vector map initializes some
+    // of its own textures asynchronously even when its base tiles are blank.
+    for (const name of ["texImage2D", "texSubImage2D"]) {
+      const upload = gl[name];
+      gl[name] = function (...args) {
+        const source = args.at(-1);
+        if (source instanceof HTMLCanvasElement) {
+          if (source.width === 96 && source.height === 320)
+            counts.shadowUploads++;
+          if (source.width === 1024 && source.height === 1024) {
+            const texture = this.getParameter(this.TEXTURE_BINDING_2D);
+            if (texture && !paints.has(texture)) {
+              paints.add(texture);
+              counts.paints++;
+            }
+          }
+        }
+        return upload.apply(this, args);
+      };
+    }
+    const remove = gl.deleteTexture;
+    gl.deleteTexture = function (texture) {
+      if (paints.delete(texture)) counts.paints--;
+      return remove.call(this, texture);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const calls = await setup(page);
+  for (let i = 0; i < 6; i++) {
+    const label = i % 2 ? "2501" : "4058";
+    const time = 1000 + i;
+    const bus = {
+      label,
+      id: "sample-" + i,
+      route: "LX",
+      pattern: 0,
+      point: [-74.43899, 40.52476],
+      time,
+    };
+    await emit(page, "snapshot", {
+      ...snapshot,
+      buses: { now: time, timestamp: time, buses: [bus] },
+    });
+    const pin = page.getByLabel("LX bus " + label);
+    await pin.tap();
+    await expect(pin).toHaveAttribute("data-bus-number", label);
+    await expect(pin).toHaveAttribute(
+      "data-bus-variant",
+      i % 2 ? "xd40-silver" : "electric",
+    );
+    expect(await page.evaluate(() => window.resources)).toEqual({
+      paints: 1,
+      shadowUploads: 1,
+    });
+    await page.getByLabel("Exit bus view").tap();
+    await expect(pin).not.toHaveAttribute("data-bus-model");
+    await expect(page.locator("canvas")).toHaveCount(1);
+    expect(await page.evaluate(() => window.resources)).toEqual({
+      paints: 0,
+      shadowUploads: 1,
+    });
+  }
+  expect(calls).toEqual([]);
 });
