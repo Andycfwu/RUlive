@@ -372,8 +372,8 @@ h3 {
   z-index: 4;
   margin-top: -5px;
 }
-.bus[data-lx-model] {
-  translate: 0 var(--lx-lift);
+.bus[data-bus-model] {
+  translate: 0 var(--bus-lift);
 }
 .bus:after {
   content: "";

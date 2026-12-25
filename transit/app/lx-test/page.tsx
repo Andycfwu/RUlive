@@ -53,7 +53,7 @@ export default function LXTest() {
         buses={[bus]}
         clockOffset={0}
         focus={focus}
-        inspectLX={step >= 2 || focus ? bus.id : null}
+        inspectBus={step >= 2 || focus ? bus.id : null}
         onBus={follow}
         onStop={() => {}}
       />

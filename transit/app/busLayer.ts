@@ -11,10 +11,11 @@ import {
   HemisphereLight,
   Matrix4,
   Mesh,
+  type MeshStandardMaterial,
   Scene,
   WebGLRenderer,
 } from "three";
-import { axess } from "../tools/axess/model.mjs";
+import { axess, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
 
 export type FleetPin = {
@@ -24,16 +25,45 @@ export type FleetPin = {
   modelEligible: boolean;
 };
 
-// Share one compact prototype, one atlas and the map's existing WebGL context.
-// Vehicle numbers stay on the accessible pins. A particular LX may not be 2742.
-export function lxLayer(
+// All routes share one compact geometry and the map's existing WebGL context.
+// Fleet IDs stay on the pins, as the vehicle body is illustrative.
+export function busLayer(
   fleet: ReadonlyMap<string, FleetPin>,
   dark: boolean,
 ): CustomLayerInterface {
   const scene = new Scene(),
     camera = new Camera(),
     local = new Matrix4();
-  const models = new Map<string, { model: Group; pin: HTMLElement }>();
+  const models = new Map<
+    string,
+    { model: Group; pin: HTMLElement; route: string }
+  >();
+  const paints = new Map<string, MeshStandardMaterial>();
+  function createModel(route: string) {
+    if (!prototype) {
+      prototype = axess("", route, true);
+    }
+    const model = prototype.clone();
+    // Only the painted shell differs between routes. Wheel and trim materials
+    // and all geometry remain shared, including when a bus changes assignment.
+    if (route !== prototype.userData.display) {
+      let paint = paints.get(route);
+      if (!paint) {
+        paint = fleetPaint("", route, true);
+        paints.set(route, paint);
+      }
+      const shell = model.getObjectByName("Coachwork") as Mesh;
+      shell.material = paint;
+      model.userData.display = route;
+    }
+    return model;
+  }
+  function releasePaint(route: string) {
+    const paint = paints.get(route);
+    paint?.map?.dispose();
+    paint?.dispose();
+    paints.delete(route);
+  }
   const sun = new DirectionalLight(0xfff9eb, dark ? 1.3 : 2);
   sun.position.set(-8, 14, -6);
   scene.add(
@@ -48,13 +78,19 @@ export function lxLayer(
   function remove(id: string) {
     const entry = models.get(id);
     if (!entry) return;
-    entry.pin.removeAttribute("data-lx-model");
-    entry.pin.style.removeProperty("--lx-lift");
+    entry.pin.removeAttribute("data-bus-model");
+    entry.pin.style.removeProperty("--bus-lift");
     scene.remove(entry.model);
     models.delete(id);
+    if (
+      paints.has(entry.route) &&
+      !Array.from(models.values()).some((m) => m.route === entry.route)
+    )
+      releasePaint(entry.route);
   }
   function dispose() {
     for (const id of models.keys()) remove(id);
+    for (const route of paints.keys()) releasePaint(route);
     prototype?.traverse((m) => {
       if (m instanceof Mesh) {
         m.geometry.dispose();
@@ -68,13 +104,12 @@ export function lxLayer(
   }
   let map: GLMap;
   return {
-    id: "lx-vehicles",
+    id: "bus-vehicles",
     type: "custom",
     renderingMode: "3d",
     onAdd(m, gl) {
       map = m;
       try {
-        prototype = axess("", "LX", true);
         renderer = new WebGLRenderer({ canvas: m.getCanvas(), context: gl });
         renderer.autoClear = false;
       } catch {
@@ -83,7 +118,7 @@ export function lxLayer(
     },
     onRemove: dispose,
     render(gl, options) {
-      if (!renderer || !prototype || gl.isContextLost()) return;
+      if (!renderer || gl.isContextLost()) return;
       try {
         const zoom = map.getZoom();
         for (const [id, entry] of models) {
@@ -91,6 +126,7 @@ export function lxLayer(
           if (
             zoom < 16.5 ||
             !target?.modelEligible ||
+            target.motion.report.route !== entry.route ||
             target.marker.getElement() !== entry.pin
           )
             remove(id);
@@ -143,10 +179,15 @@ export function lxLayer(
           }
           let entry = models.get(id);
           if (!entry) {
-            entry = { model: prototype.clone(), pin: marker.getElement() };
+            const route = motion.report.route;
+            entry = {
+              model: createModel(route),
+              pin: marker.getElement(),
+              route,
+            };
             models.set(id, entry);
             scene.add(entry.model);
-            entry.pin.dataset.lxModel = "";
+            entry.pin.dataset.busModel = entry.model.userData.display;
           }
           const { model, pin } = entry;
           const at = MercatorCoordinate.fromLngLat(ll);
@@ -163,8 +204,8 @@ export function lxLayer(
               wheel.rotation.x = -pose.meters / 0.502;
           }
           const lift = -Math.ceil(6.8 * unit * scale * 512 * 2 ** zoom);
-          if (pin.style.getPropertyValue("--lx-lift") !== lift + "px")
-            pin.style.setProperty("--lx-lift", lift + "px");
+          if (pin.style.getPropertyValue("--bus-lift") !== lift + "px")
+            pin.style.setProperty("--bus-lift", lift + "px");
         }
         if (!models.size) return;
         renderer.resetState();

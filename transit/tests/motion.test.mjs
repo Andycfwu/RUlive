@@ -266,3 +266,17 @@ test("heading straddles a loop seam and drops degenerate matches", () => {
     null,
   );
 });
+
+test("every imported bus pattern supports a finite 3D heading on its path", () => {
+  for (const route of routes)
+    for (const [pattern, shape] of route.patterns.entries()) {
+      const line = pathFor(shape.path);
+      const point = line[Math.floor(line.length / 2)];
+      const report = { ...fix(point, 100), route: route.id, pattern };
+      const pose = roadPose(updateMotion(undefined, report, line, 0), 0);
+      assert.ok(
+        Number.isFinite(pose?.bearing),
+        route.id + " pattern " + pattern,
+      );
+    }
+});

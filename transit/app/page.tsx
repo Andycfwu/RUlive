@@ -470,7 +470,7 @@ export default function Home() {
       className={panel === "preview" ? "trip-map" : undefined}
     >
       <MapView
-        inspectLX={panel === "bus" && route?.id === "LX" ? vehicle?.id : null}
+        inspectBus={panel === "bus" ? tracked?.id : null}
         preview={panel === "preview" ? preview : undefined}
         dark={dark}
         visible={visible}

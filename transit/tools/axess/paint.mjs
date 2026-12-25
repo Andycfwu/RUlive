@@ -109,10 +109,10 @@ export function paint(number, route) {
     box(x, y, w, h, black, 0.06);
     const lx = route === "LX";
     text(
-      route,
+      route.toUpperCase(),
       x + w * (lx ? 0.19 : 0.5),
       y + h * 0.5,
-      w * (lx ? 0.24 : 0.8),
+      w * (lx ? 0.24 : Math.min(0.8, route.length * 0.15)),
       h * 0.65,
       "#ffb54b",
       "monospace",

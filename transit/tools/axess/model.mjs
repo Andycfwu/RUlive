@@ -6,6 +6,20 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { L, W, H, skirt, axles, paint, panels } from "./paint.mjs";
 
+export function fleetPaint(number, route, compact) {
+  const artwork = paint(number, route);
+  const texture = compact ? document.createElement("canvas") : artwork;
+  if (compact) {
+    texture.width = texture.height = 1024;
+    texture.getContext("2d").drawImage(artwork, 0, 0, 1024, 1024);
+  }
+  const atlas = new T.CanvasTexture(texture);
+  atlas.colorSpace = T.SRGBColorSpace;
+  const body = new T.MeshStandardMaterial({ map: atlas, roughness: 0.54 });
+  body.name = "FleetPaint";
+  return body;
+}
+
 // Local coordinates are metres, Y up, front at -Z and road contact at zero.
 export function axess(number = "2742", route = "LX", compact = false) {
   const root = new T.Group();
@@ -17,16 +31,7 @@ export function axess(number = "2742", route = "LX", compact = false) {
     front: "-Z",
     units: "m",
   };
-  const artwork = paint(number, route);
-  const texture = compact ? document.createElement("canvas") : artwork;
-  if (compact) {
-    texture.width = texture.height = 1024;
-    texture.getContext("2d").drawImage(artwork, 0, 0, 1024, 1024);
-  }
-  const atlas = new T.CanvasTexture(texture);
-  atlas.colorSpace = T.SRGBColorSpace;
-  const body = new T.MeshStandardMaterial({ map: atlas, roughness: 0.54 });
-  body.name = "FleetPaint";
+  const body = fleetPaint(number, route, compact);
   const trim = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.52,

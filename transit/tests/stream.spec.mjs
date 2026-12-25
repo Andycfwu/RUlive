@@ -25,7 +25,7 @@ const snapshot = {
   buses: gps,
   arrivals: predictions(3),
 };
-async function setup(page) {
+async function setup(page, isolate = "LX", day = "2026-12-18") {
   const calls = [];
   await page.route("**/api/vehicles", (r) => {
     calls.push("gps");
@@ -48,9 +48,10 @@ async function setup(page) {
       }
     };
   });
-  await page.clock.setFixedTime(new Date("2026-12-18T17:00:00Z"));
+  await page.clock.setFixedTime(new Date(day + "T17:00:00Z"));
   await page.goto("/");
-  await page.getByRole("button", { name: "LX", exact: true }).tap();
+  if (isolate)
+    await page.getByRole("button", { name: isolate, exact: true }).tap();
   await page.waitForFunction(() => window.sources.length > 0);
   return calls;
 }
@@ -187,31 +188,31 @@ test("LX close-up follows a fresh fix, survives theme changes and yields to gest
   });
   const pin = page.getByLabel("LX bus example");
   await expect(pin).toBeVisible();
-  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await expect(pin).not.toHaveAttribute("data-bus-model");
   await pin.tap();
-  await expect(pin).toHaveAttribute("data-lx-model", "");
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
   await expect(page.locator(".sheet h1")).toContainText("LX · Bus example");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
-  await expect(pin).toHaveAttribute("data-lx-model", "");
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
   const center = () => pin.evaluate((el) => el.getBoundingClientRect().left);
   const original = await center();
   await emit(page, "buses", report(1015, [-74.43899, 40.52476]));
   await page.waitForTimeout(1750);
-  await expect(pin).toHaveAttribute("data-lx-model", "");
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
   expect(Math.abs((await center()) - original)).toBeLessThan(4);
   await page.mouse.move(74, 202);
   await page.mouse.down();
   await page.mouse.move(154, 202, { steps: 10 });
   await page.mouse.up();
   await page.waitForTimeout(600);
-  await expect(pin).toHaveAttribute("data-lx-model", "");
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
   const panned = await center();
   expect(panned).toBeGreaterThan(original + 35);
   await emit(page, "buses", report(1030, [-74.43874, 40.52502]));
   await expect.poll(center).toBeGreaterThan(panned + 25);
   await emit(page, "buses", report(1045, [-74.45, 40.54]));
-  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await expect(pin).not.toHaveAttribute("data-bus-model");
   await emit(page, "buses", { timestamp: 1060, now: 1060, buses: [] });
   await expect(pin).toHaveCount(0);
   expect(calls).toEqual([]);
@@ -250,7 +251,7 @@ test("a blocked 3D chunk leaves LX pins, details and arrivals available", async 
   });
   await pin.tap();
   await expect.poll(() => blocked).toBeGreaterThan(0);
-  await expect(pin).not.toHaveAttribute("data-lx-model");
+  await expect(pin).not.toHaveAttribute("data-bus-model");
   await expect(page.locator(".sheet")).toContainText(
     "Livingston Plaza · 3 min",
   );
@@ -277,7 +278,7 @@ test("LX simulation runs independently of live data", async ({
     timeout: 15000,
   });
   if (browserName === "chromium") {
-    const model = page.locator(".bus[data-lx-model]");
+    const model = page.locator(".bus[data-bus-model]");
     await expect(model).toBeVisible({ timeout: 15000 });
     await page.mouse.move(195, 240);
     await page.mouse.down();
@@ -299,4 +300,94 @@ test("LX simulation runs independently of live data", async ({
   await page.getByRole("button", { name: "Dark", exact: true }).tap();
   await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
   expect(requests).toEqual([]);
+});
+
+test("All Campus follows a matched bus and drops the model for unknown patterns", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Requires WebGL");
+  const calls = await setup(page, "All Campus", "2026-12-25");
+  const bus = {
+    time: 1000,
+    point: [-74.4394, 40.52433],
+    route: "All Campus",
+    pattern: 0,
+    id: "campus",
+    label: "sample",
+  };
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: { ...gps, buses: [bus] },
+  });
+  const pin = page.getByLabel("All Campus bus sample");
+  await expect(pin).toBeVisible();
+  await expect(pin).not.toHaveAttribute("data-bus-model");
+  await pin.tap();
+  await expect(pin).toHaveAttribute("data-bus-model", "All Campus");
+  await expect(page.locator(".sheet h1")).toContainText(
+    "All Campus · Bus sample",
+  );
+  await emit(page, "buses", {
+    timestamp: 1015,
+    now: 1015,
+    buses: [{ ...bus, time: 1015, pattern: 999 }],
+  });
+  await expect(pin).not.toHaveAttribute("data-bus-model");
+  await expect(pin).toBeVisible();
+  expect(calls).toEqual([]);
+});
+
+test("nearby buses share the map and refresh signs on reassignment", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Requires WebGL");
+  const calls = await setup(page, null);
+  const bus = {
+    time: 1000,
+    point: [-74.4394, 40.52433],
+    route: "LX",
+    pattern: 0,
+    id: "a",
+    label: "first",
+  };
+  const other = {
+    ...bus,
+    point: [-74.4393, 40.52443],
+    route: "B",
+    id: "b",
+    label: "second",
+  };
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: { ...gps, buses: [bus, other] },
+  });
+  const pin = page.getByLabel("LX bus first");
+  await expect(pin).toBeVisible();
+  for (let i = 0; i < 7 && !(await pin.getAttribute("data-bus-model")); i++) {
+    const box = await pin.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 3);
+    await page.mouse.wheel(0, -500);
+    await page.waitForTimeout(380);
+  }
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
+  await expect(page.getByLabel("B bus second")).toHaveAttribute(
+    "data-bus-model",
+    "B",
+  );
+  await emit(page, "buses", {
+    timestamp: 1015,
+    now: 1015,
+    buses: [
+      { ...bus, time: 1015 },
+      { ...other, time: 1015, route: "REXL" },
+    ],
+  });
+  await expect(page.getByLabel("REXL bus second")).toHaveAttribute(
+    "data-bus-model",
+    "REXL",
+  );
+  await expect(pin).toHaveAttribute("data-bus-model", "LX");
+  expect(calls).toEqual([]);
 });

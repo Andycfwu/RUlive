@@ -6,7 +6,7 @@ import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
 import { distance } from "./network";
 import { endTime, updateMotion, position, roadPose } from "./motion";
-import type { FleetPin } from "./lxLayer";
+import type { FleetPin } from "./busLayer";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
 const boundsCache = new Map<number, LngLatBounds>();
@@ -20,7 +20,7 @@ function routeBounds(index: number) {
   return bounds;
 }
 type Props = {
-  inspectLX?: string | null;
+  inspectBus?: string | null;
   preview?: Preview;
   buses: Vehicle[];
   clockOffset: number;
@@ -300,13 +300,13 @@ export default function MapView(props: Props) {
 
   const fleet = useRef(new Map<string, FleetPin>());
   const follow = useRef<(() => void) | null>(null);
-  const { inspectLX } = props;
+  const { inspectBus } = props;
   useEffect(() => {
     if (!map || preview) return;
     function fit() {
       if (!map) return;
       const desktop = innerWidth >= 800;
-      const selected = inspectLX && fleet.current.get(inspectLX);
+      const selected = inspectBus && fleet.current.get(inspectBus);
       if (
         selected &&
         selected.modelEligible &&
@@ -318,7 +318,7 @@ export default function MapView(props: Props) {
         const offset: Point = desktop ? [201, 0] : [0, (top - height) / 2 + 57];
         const m = map;
         follow.current = () => {
-          const pin = fleet.current.get(inspectLX);
+          const pin = fleet.current.get(inspectBus);
           if (!pin?.modelEligible || pin.motion.to < 0) {
             follow.current = null;
             return;
@@ -393,7 +393,7 @@ export default function MapView(props: Props) {
       map.off("movestart", cancelFit);
       map.off("resize", fit);
     };
-  }, [map, visible, stop, focus, preview, inspectLX]);
+  }, [map, visible, stop, focus, preview, inspectBus]);
   useEffect(() => {
     const markers = fleet.current;
     return () => {
@@ -450,7 +450,7 @@ export default function MapView(props: Props) {
         marker,
         motion,
         frameTime: now,
-        modelEligible: route.id === "LX" && !!route.patterns[bus.pattern],
+        modelEligible: !!route.patterns[bus.pattern],
       };
       fleet.current.set(bus.id, entry);
       moving.add(entry);
@@ -493,7 +493,7 @@ export default function MapView(props: Props) {
         if (done) moving.delete(entry);
       }
       follow.current?.();
-      if (map?.getLayer("lx-vehicles")) map.triggerRepaint();
+      if (map?.getLayer("bus-vehicles")) map.triggerRepaint();
       if (moving.size) frame = requestAnimationFrame(draw);
     }
     draw(now);
@@ -514,12 +514,13 @@ export default function MapView(props: Props) {
       cancelAnimationFrame(frame);
     };
   }, [map, visible, props.buses, props.clockOffset, preview]);
-  const showLX =
+  const showModels =
     !preview &&
-    visible.some((r) => r.id === "LX") &&
-    props.buses.some((b) => b.route === "LX");
+    props.buses.some((b) =>
+      visible.some((r) => r.id === b.route && r.patterns[b.pattern]),
+    );
   useEffect(() => {
-    if (!map || !showLX) return;
+    if (!map || !showModels) return;
     let cancelled = false,
       loading = false;
     const attach = () => {
@@ -528,19 +529,19 @@ export default function MapView(props: Props) {
         loading ||
         map.getZoom() < 16.5 ||
         !map.getLayer("path") ||
-        map.getLayer("lx-vehicles")
+        map.getLayer("bus-vehicles")
       )
         return;
       loading = true;
-      void import("./lxLayer")
-        .then(({ lxLayer }) => {
+      void import("./busLayer")
+        .then(({ busLayer }) => {
           if (
             !cancelled &&
             map.getZoom() >= 16.5 &&
             map.getLayer("path") &&
-            !map.getLayer("lx-vehicles")
+            !map.getLayer("bus-vehicles")
           )
-            map.addLayer(lxLayer(fleet.current, dark));
+            map.addLayer(busLayer(fleet.current, dark));
         })
         .catch(() => {
           // A blocked graphics chunk must never take the existing pins down.
@@ -557,9 +558,9 @@ export default function MapView(props: Props) {
       cancelled = true;
       map.off("zoomend", attach);
       map.off("style.load", attach);
-      if (map.getLayer("lx-vehicles")) map.removeLayer("lx-vehicles");
+      if (map.getLayer("bus-vehicles")) map.removeLayer("bus-vehicles");
     };
-  }, [map, showLX, dark]);
+  }, [map, showModels, dark]);
   useEffect(() => {
     if (!map || !user) return;
     const el = document.createElement("div");

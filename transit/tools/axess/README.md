@@ -1,6 +1,6 @@
 # Axess 40-foot LX model · 3D.7D
 
-Run from transit/tools/axess with Node 24 and the transit dependencies installed. The tool uses the parent Three.js and Playwright installations. The rider map loads the compact procedural model on demand with an LX sign and blank fleet number. The standalone viewer and generated files stay local.
+Run from transit/tools/axess with Node 24 and the transit dependencies installed. The tool uses the parent Three.js and Playwright installations. The rider map loads the compact procedural model on demand with the current route sign and blank fleet number. The standalone viewer and generated files stay local.
 
 1. Run `npm ci` here. Set `CHROME_PATH` to a local Chromium executable if the Playwright default is unavailable.
 2. Run `npm test` to build, validate and render both versions. Run `npm run build -- 2742 "SUMMER 1"` for the photographed sign. Each build replaces its own GLB and HTML and refreshes that detail level's four PNG views.
