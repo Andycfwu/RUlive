@@ -57,28 +57,47 @@ window.view = (x, y, z) => {
   controls.update();
   draw();
 };
-const { scene: asset } = await new GLTFLoader().parseAsync(
-  Uint8Array.from(atob(window.asset), (c) => c.charCodeAt(0)).buffer,
-  "",
-);
-asset.traverse((m) => {
-  if (m.isMesh) {
-    m.castShadow = true;
-    m.receiveShadow = true;
-    if (m.material.map) m.material.map.anisotropy = 8;
+let previous;
+export function show(asset) {
+  if (previous) {
+    scene.remove(previous);
+    const dispose = new Set();
+    previous.traverse((m) => {
+      if (!m.isMesh) return;
+      dispose.add(m.geometry);
+      dispose.add(m.material);
+      if (m.material.map) dispose.add(m.material.map);
+    });
+    for (const resource of dispose) resource.dispose();
   }
-});
-scene.add(asset);
-size();
-window.view(-12, 5, -13);
-const bus = asset.getObjectByName("Axess40");
-window.stats = {
-  names: bus.children.map((c) => c.name),
-  metadata: bus.userData,
-  wheels: bus.children
-    .slice(2)
-    .map((w) => ({ z: w.position.z, y: new T.Box3().setFromObject(w).min.y })),
-  width: bus.getObjectByName("Coachwork").material.map.image.width,
-};
-const b = new T.Box3().setFromObject(asset);
-window.stats.bounds = [b.min.toArray(), b.max.toArray()];
+  previous = asset;
+  asset.traverse((m) => {
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      if (m.material.map) m.material.map.anisotropy = 8;
+    }
+  });
+  scene.add(asset);
+  size();
+  window.view(-12, 5, -13);
+  const bus = asset.getObjectByName("Coachwork").parent;
+  window.stats = {
+    names: bus.children.map((c) => c.name),
+    metadata: bus.userData,
+    wheels: bus.children.slice(2).map((w) => ({
+      z: w.position.z,
+      y: new T.Box3().setFromObject(w).min.y,
+    })),
+    width: bus.getObjectByName("Coachwork").material.map.image.width,
+  };
+  const b = new T.Box3().setFromObject(asset);
+  window.stats.bounds = [b.min.toArray(), b.max.toArray()];
+}
+if (window.asset) {
+  const { scene: asset } = await new GLTFLoader().parseAsync(
+    Uint8Array.from(atob(window.asset), (c) => c.charCodeAt(0)).buffer,
+    "",
+  );
+  show(asset);
+}

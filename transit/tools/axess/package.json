@@ -6,7 +6,7 @@
   "name": "rulive-axess",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node build.mjs 2742 LX compact"
+    "test": "node build.mjs && node build.mjs 2742 LX compact && node verify-fleet.mjs"
   },
   "private": true
 }
