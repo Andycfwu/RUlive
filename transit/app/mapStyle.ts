@@ -93,40 +93,91 @@ export function campusStyle(dark: boolean): StyleSpecification {
       },
     },
   ];
-  for (const [id, classes, width] of [
-    ["paths", ["path", "track"], 0.65],
-    ["local", ["minor", "service"], 2],
-    ["streets", ["secondary", "tertiary"], 2.6],
-    ["arterial", ["motorway", "trunk", "primary"], 4],
-  ] as const) {
-    layers.push({
-      id,
-      type: "line",
-      source: "tiles",
-      "source-layer": "transportation",
-      filter: [
-        "all",
-        ["==", ["geometry-type"], "LineString"],
-        ["match", ["get", "class"], [...classes], true, false],
-      ],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": colors.road,
-        "line-opacity": id === "paths" ? 0.6 : 1,
-        "line-width": [
-          "interpolate",
-          ["exponential", 1.3],
-          ["zoom"],
-          10,
-          width * 0.32,
-          13,
-          width,
-          17,
-          width * 4,
+  // Beyond neighborhood zoom the bus is at geographic scale. Give streets
+  // representative widths by road class rather than freezing them at z17.
+  // Draw all casings first to keep the pavement connected at intersections.
+  for (const curb of [true, false])
+    for (const [id, classes, width, closeWidth] of [
+      ["paths", ["path", "track"], 0.65, 23],
+      ["local", ["minor", "service"], 2, 104],
+      ["streets", ["secondary", "tertiary"], 2.6, 132],
+      ["arterial", ["motorway", "trunk", "primary"], 4, 162],
+    ] as const) {
+      if (curb && id === "paths") continue;
+      layers.push({
+        id: curb ? id + "-curb" : id,
+        type: "line",
+        minzoom: curb ? 17 : 0,
+        source: "tiles",
+        "source-layer": "transportation",
+        filter: [
+          "all",
+          ["==", ["geometry-type"], "LineString"],
+          ["match", ["get", "class"], [...classes], true, false],
         ],
-      },
-    });
-  }
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": curb
+            ? dark
+              ? "#85909e"
+              : "#faf8f2"
+            : [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                17,
+                colors.road,
+                19,
+                id === "paths" ? colors.road : dark ? "#4b5666" : "#cecac4",
+              ],
+          "line-opacity": curb
+            ? ["interpolate", ["linear"], ["zoom"], 17, 0, 18, 1]
+            : id === "paths"
+              ? 0.6
+              : 1,
+          "line-width": [
+            "interpolate",
+            ["exponential", 1.3],
+            ["zoom"],
+            10,
+            width * 0.32,
+            13,
+            width,
+            17,
+            width * 4,
+            18,
+            (closeWidth + (curb ? 12 : 0)) / 4,
+            19,
+            (closeWidth + (curb ? 12 : 0)) / 2,
+            20,
+            closeWidth + (curb ? 12 : 0),
+          ],
+        },
+      });
+    }
+  // Low relief keeps neighboring roofs from hiding a vehicle on older phones.
+  // Only use mapped building features with a tile-supplied render height.
+  layers.push({
+    id: "building-relief",
+    type: "fill-extrusion",
+    minzoom: 17,
+    source: "tiles",
+    "source-layer": "building",
+    filter: ["has", "render_height"],
+    paint: {
+      "fill-extrusion-color": dark ? "#465463" : "#e3dacf",
+      "fill-extrusion-height": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        17,
+        0,
+        18,
+        ["min", 8, ["max", 0, ["to-number", ["get", "render_height"], 0]]],
+      ],
+      "fill-extrusion-opacity": 0.91,
+    },
+  });
   for (const water of [true, false]) {
     layers.push({
       id: water ? "river-name" : "road-names",

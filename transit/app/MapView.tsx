@@ -1,11 +1,13 @@
 "use client";
+import { LocateFixed, X } from "lucide-react";
+import { useBusCamera } from "./useBusCamera";
 import type { Preview } from "./places";
 import { pathFor } from "./geometry";
 import { useEffect, useRef, useState } from "react";
 import { Map as GLMap, Marker, LngLatBounds } from "maplibre-gl";
 import { campusStyle } from "./mapStyle";
 import { distance } from "./network";
-import { endTime, updateMotion, position, roadPose } from "./motion";
+import { endTime, updateMotion, position } from "./motion";
 import type { FleetPin } from "./busLayer";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
@@ -21,6 +23,7 @@ function routeBounds(index: number) {
 }
 type Props = {
   inspectBus?: string | null;
+  onExitBus?: () => void;
   preview?: Preview;
   buses: Vehicle[];
   clockOffset: number;
@@ -36,7 +39,11 @@ export default function MapView(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<GLMap>();
   const [error, setError] = useState(false);
-  const { dark, visible, stop, user, focus, preview } = props;
+  const { dark, visible, stop, user, focus, preview, inspectBus, onExitBus } =
+    props;
+  const selectedPattern = inspectBus
+    ? props.buses.find((b) => b.id === inspectBus)?.pattern
+    : undefined;
   const firstPositions = useRef<(() => void) | null>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -50,7 +57,7 @@ export default function MapView(props: Props) {
         zoom: 14,
         attributionControl: false,
         dragRotate: false,
-        pitchWithRotate: false,
+        pitchWithRotate: true,
         minZoom: 9,
         maxZoom: 20,
       });
@@ -93,6 +100,7 @@ export default function MapView(props: Props) {
   }, [map]);
 
   // Preserve shared stops (including the selected label) across route changes.
+  const keyboardBus = useRef<string | null>(null);
   const stations = useRef(new Map<number, Marker>());
   useEffect(() => {
     const markers = stations.current;
@@ -153,7 +161,9 @@ export default function MapView(props: Props) {
             },
             geometry: {
               type: "LineString",
-              coordinates: pathFor(r.patterns[0].path),
+              coordinates: pathFor(
+                (r.patterns[selectedPattern ?? 0] ?? r.patterns[0]).path,
+              ),
             },
           })),
         },
@@ -181,7 +191,7 @@ export default function MapView(props: Props) {
         map.removeSource("routes");
       }
     };
-  }, [map, visible, dark, preview]);
+  }, [map, visible, dark, preview, selectedPattern]);
   useEffect(() => {
     if (!map || !preview) return;
     const m = map;
@@ -299,52 +309,19 @@ export default function MapView(props: Props) {
   }, [map, preview, dark]);
 
   const fleet = useRef(new Map<string, FleetPin>());
-  const follow = useRef<(() => void) | null>(null);
-  const { inspectBus } = props;
+  const { previous, follow, north, compass, detached, recenter } = useBusCamera(
+    map,
+    fleet,
+    inspectBus,
+    focus,
+  );
   useEffect(() => {
-    if (!map || preview) return;
+    if (!map || preview || inspectBus) return;
+    const original = previous.current;
+    previous.current = null;
     function fit() {
       if (!map) return;
       const desktop = innerWidth >= 800;
-      const selected = inspectBus && fleet.current.get(inspectBus);
-      if (
-        selected &&
-        selected.modelEligible &&
-        roadPose(selected.motion, selected.frameTime)
-      ) {
-        const height = map.getContainer().clientHeight;
-        const sheet = map.getContainer().parentElement?.querySelector(".sheet");
-        const top = sheet?.getBoundingClientRect().top ?? height / 3;
-        const offset: Point = desktop ? [201, 0] : [0, (top - height) / 2 + 57];
-        const m = map;
-        follow.current = () => {
-          const pin = fleet.current.get(inspectBus);
-          if (!pin?.modelEligible || pin.motion.to < 0) {
-            follow.current = null;
-            return;
-          }
-          if (m.isMoving()) return;
-          const center = pin.marker.getLngLat();
-          const pixel = m.project(center);
-          if (
-            Math.hypot(
-              pixel.x - m.getContainer().clientWidth / 2 - offset[0],
-              pixel.y - height / 2 - offset[1],
-            ) > 0.5
-          )
-            m.easeTo({ center, offset, duration: 0 });
-        };
-        map.easeTo({
-          center: selected.marker.getLngLat(),
-          zoom: 18.8,
-          pitch: 50,
-          offset,
-          duration: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? 0
-            : 450,
-        });
-        return;
-      }
       const bounds = new LngLatBounds();
       for (const r of visible) bounds.extend(routeBounds(r.patterns[0].path));
       for (const bus of latest.current.buses) {
@@ -378,22 +355,30 @@ export default function MapView(props: Props) {
         maxZoom: 15,
       });
     }
-    fit();
-    // Only an explicitly inspected bus follows. Gestures take priority.
-    const cancelFit = (event?: { originalEvent?: unknown }) => {
-      if (event?.originalEvent) follow.current = null;
+    if (original && original.focus === focus) {
+      const { center, zoom, bearing, pitch } = original;
+      map.easeTo({
+        center,
+        zoom,
+        bearing,
+        pitch,
+        duration: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? 0
+          : 420,
+      });
+    } else fit();
+    const cancelFit = () => {
       firstPositions.current = null;
     };
-    if (!latest.current.buses.length) firstPositions.current = fit;
+    if (!original && !latest.current.buses.length) firstPositions.current = fit;
     map.on("movestart", cancelFit);
     map.on("resize", fit);
     return () => {
-      follow.current = null;
       cancelFit();
       map.off("movestart", cancelFit);
       map.off("resize", fit);
     };
-  }, [map, visible, stop, focus, preview, inspectBus]);
+  }, [map, visible, stop, focus, preview, inspectBus, previous]);
   useEffect(() => {
     const markers = fleet.current;
     return () => {
@@ -413,6 +398,7 @@ export default function MapView(props: Props) {
     const expiries: number[] = [];
     const moving = new Set<FleetPin>();
     for (const bus of props.buses) {
+      if (inspectBus && inspectBus !== bus.id) continue;
       const route = visible.find((r) => r.id === bus.route);
       if (!route) continue;
       active.add(bus.id);
@@ -470,11 +456,15 @@ export default function MapView(props: Props) {
         );
       }
       const el = marker.getElement();
+      el.tabIndex = inspectBus && onExitBus ? -1 : 0;
       el.lastChild!.textContent = route.id;
       el.title = route.id + " bus " + (bus.label ?? "");
       el.setAttribute("aria-label", el.title);
       el.style.background = route.id === "LX" ? "#e40d27" : route.color;
-      el.onclick = () => latest.current.onBus(route, bus);
+      el.onclick = (event) => {
+        keyboardBus.current = event.detail === 0 ? bus.id : null;
+        latest.current.onBus(route, bus);
+      };
     }
     for (const [id, { marker }] of fleet.current) {
       if (!active.has(id)) {
@@ -513,7 +503,24 @@ export default function MapView(props: Props) {
       for (const timer of expiries) window.clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, [map, visible, props.buses, props.clockOffset, preview]);
+  }, [
+    map,
+    visible,
+    props.buses,
+    props.clockOffset,
+    preview,
+    inspectBus,
+    follow,
+  ]);
+  useEffect(() => {
+    if (!inspectBus && keyboardBus.current) {
+      fleet.current
+        .get(keyboardBus.current)
+        ?.marker.getElement()
+        .focus({ preventScroll: true });
+      keyboardBus.current = null;
+    }
+  }, [inspectBus]);
   const showModels =
     !preview &&
     props.buses.some((b) =>
@@ -573,6 +580,34 @@ export default function MapView(props: Props) {
   return (
     <>
       <div ref={host} className="map" />
+      {inspectBus && onExitBus && (
+        <div className="bus-controls">
+          <button
+            aria-label="Exit bus view"
+            onClick={onExitBus}
+            autoFocus={!!keyboardBus.current}
+          >
+            <X size={25} strokeWidth={2.4} />
+          </button>
+          <button
+            aria-label="Point map north"
+            onClick={() => north.current?.()}
+          >
+            <span ref={compass} className="bus-compass" aria-hidden="true">
+              N
+            </span>
+          </button>
+          {detached && selectedPattern !== undefined && (
+            <button
+              className="bus-recenter"
+              onClick={recenter}
+              aria-label="Follow bus"
+            >
+              <LocateFixed size={23} />
+            </button>
+          )}
+        </div>
+      )}
       <div className="credits">
         <a href="https://openfreemap.org/">OpenFreeMap</a> ·{" "}
         <a href="https://openmaptiles.org/">OpenMapTiles</a> ·{" "}

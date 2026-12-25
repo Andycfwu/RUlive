@@ -12,6 +12,7 @@ import { useLocation } from "./useLocation";
 import dynamic from "next/dynamic";
 import {
   ChevronDown,
+  ChevronUp,
   Star,
   Bookmark,
   ChevronRight,
@@ -73,6 +74,8 @@ type Panel =
   | "more"
   | "campus"
   | "search"
+  | "watch"
+  | "watchDetails"
   | "bus"
   | "appearance";
 type Theme = "System" | "Light" | "Dark";
@@ -89,9 +92,19 @@ export default function Home() {
   const [theme, setTheme] = useState<Theme>("System");
   const [night, setNight] = useState(false);
   const [campus, setCampus] = useState(0);
-  const [stop, setStop] = useState(0);
+  const [homeStop, setStop] = useState(0);
   const [pin, setPin] = useState(false);
-  const [route, setRoute] = useState<Route>();
+  const [selectedRoute, setRoute] = useState<Route>();
+  // Viewing a vehicle temporarily isolates its route without changing the
+  // rider's stop, saved selection, or location preference on the map.
+  const [view, setView] = useState<{
+    route: Route;
+    stop: number;
+    back: "compact" | "board";
+  }>();
+  const watching = (panel === "watch" || panel === "watchDetails") && view;
+  const stop = watching ? watching.stop : homeStop;
+  const route = watching ? watching.route : selectedRoute;
   const [vehicle, setVehicle] = useState<Vehicle | Prediction>();
   const saved = useSaved();
   const [draft, setDraft] = useState<Directions>();
@@ -106,7 +119,10 @@ export default function Home() {
   );
   const items = useMemo(() => places(walking.router), [walking.router]);
   const showTimes =
-    panel === "board" || panel === "bus" || (panel === "compact" && !!route);
+    panel === "board" ||
+    panel === "bus" ||
+    panel === "watchDetails" ||
+    (panel === "compact" && !!route);
   const { feed, arrivals: arrivalFeed } = useRealtime(stops[stop].id);
   const predictions = useArrivals(
     arrivalFeed,
@@ -229,15 +245,23 @@ export default function Home() {
         setCampus(stops[fixed].campus);
       }
     } catch {}
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") open("compact");
-    };
-    window.addEventListener("keydown", esc);
     return () => {
       mode.removeEventListener("change", sync);
-      window.removeEventListener("keydown", esc);
     };
   }, []);
+  function exitView() {
+    open(watching ? watching.back : "compact");
+  }
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (panel === "watchDetails") open("watch");
+        else exitView();
+      }
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [panel, watching]);
   function directions(to = "", from = user ? "here" : "s:" + stops[stop].id) {
     setRequest({ from, to });
     open("journey");
@@ -267,7 +291,7 @@ export default function Home() {
     setCampus(stops[id].campus);
     stopTracking();
     if (pin) lock(true, id);
-    if (!route?.ids.includes(id)) setRoute(undefined);
+    setRoute(route?.ids.includes(id) ? route : undefined);
     open("compact");
     setFocus((f) => f + 1);
   }
@@ -289,12 +313,25 @@ export default function Home() {
     open(panel === "board" ? "board" : "compact");
     setFocus((f) => f + 1);
   }
-  function bus(r: Route, selected: Vehicle | Prediction) {
+  function inspect(r: Route, selected: Vehicle) {
+    setView({
+      route: r,
+      stop:
+        pin || r.ids.includes(stop)
+          ? stop
+          : boardingStop(user ?? stops[stop].point, campus, r),
+      back: panel === "board" ? "board" : "compact",
+    });
+    setVehicle(selected);
+    open("watch");
+  }
+  function bus(r: Route, selected: Prediction) {
     select(r);
     setVehicle(selected);
     open("bus");
   }
   useEffect(() => {
+    if (watching) return;
     if (!fix || pin) {
       lastNearby.current = undefined;
       setNear(undefined);
@@ -321,7 +358,7 @@ export default function Home() {
           ? boardingStop(fix.point, area, route, current, fix.accuracy)
           : nearby,
       );
-  }, [fix, pin, network, route]);
+  }, [fix, pin, network, route, watching]);
   const trayTouch = useRef<number | null>(null);
   const chips = (
     <div
@@ -462,15 +499,27 @@ export default function Home() {
     [items, panel, term],
   );
   const compact = panel === "compact" || panel === "preview";
+  const strip = panel === "watch";
+  const canExpand = compact || strip;
+  const collapse = panel === "watchDetails" ? "watch" : "compact";
+  const expand = strip
+    ? "watchDetails"
+    : panel === "preview"
+      ? "journey"
+      : "board";
+  const shownLabel = tracked?.label ?? vehicle?.label;
   const icons = { Light: Sun, Dark: Moon, System: dark ? Moon : Sun };
   const ThemeIcon = dark ? Moon : Sun;
   return (
     <main
       data-dark={dark}
-      className={panel === "preview" ? "trip-map" : undefined}
+      className={
+        watching ? "bus-view" : panel === "preview" ? "trip-map" : undefined
+      }
     >
       <MapView
-        inspectBus={panel === "bus" ? tracked?.id : null}
+        inspectBus={watching ? vehicle?.id : null}
+        onExitBus={watching ? exitView : undefined}
         preview={panel === "preview" ? preview : undefined}
         dark={dark}
         visible={visible}
@@ -480,7 +529,7 @@ export default function Home() {
         onStop={chooseStop}
         buses={feed.buses}
         clockOffset={feed.clockOffset}
-        onBus={bus}
+        onBus={inspect}
       />
       <header className="flex items-center justify-between">
         <div className="context flex items-center gap-2">
@@ -531,32 +580,49 @@ export default function Home() {
             onOpen={(tab) => showSaved(tab)}
           />
         )}
-      {message && (
+      {!watching && message && (
         <div className="notice" role="status">
           {message}
         </div>
       )}
       <section
         aria-label="Transit"
-        className={"sheet " + (compact ? "compact" : "expanded")}
+        className={
+          "sheet " + (strip ? "bus-strip" : compact ? "compact" : "expanded")
+        }
         style={{
           transform: offset ? "translateY(" + offset + "px)" : undefined,
         }}
         ref={sheet}
       >
         <button
+          aria-description={
+            strip && route
+              ? [
+                  route.id,
+                  shownLabel,
+                  !tracked
+                    ? "GPS unavailable"
+                    : synthetic
+                      ? "Simulation"
+                      : "Estimated movement",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : undefined
+          }
           aria-label={
-            panel === "preview"
-              ? "Trip details"
-              : compact
-                ? "Expand arrivals"
-                : "Collapse panel"
+            strip
+              ? "Show bus details"
+              : panel === "preview"
+                ? "Trip details"
+                : compact
+                  ? "Expand arrivals"
+                  : "Collapse panel"
           }
           onClick={(e) => {
             if (!swiped.current || e.detail === 0)
-              open(
-                panel === "preview" ? "journey" : compact ? "board" : "compact",
-              );
+              open(canExpand ? expand : collapse);
           }}
           className="handle"
           onPointerDown={(e) => {
@@ -568,8 +634,8 @@ export default function Home() {
             if (drag.current !== null)
               setOffset(
                 Math.max(
-                  compact ? -260 : 0,
-                  Math.min(compact ? 0 : 350, e.clientY - drag.current),
+                  canExpand ? -260 : 0,
+                  Math.min(canExpand ? 0 : 350, e.clientY - drag.current),
                 ),
               );
           }}
@@ -584,21 +650,33 @@ export default function Home() {
             setOffset(0);
             if (Math.abs(delta) > 24) {
               swiped.current = true;
-              open(
-                delta > 0
-                  ? "compact"
-                  : panel === "preview"
-                    ? "journey"
-                    : "board",
-              );
+              if (canExpand && delta < 0) open(expand);
+              if (!canExpand && delta > 0) open(collapse);
             }
           }}
-        />
-        {!compact && (
+        >
+          {strip && route && (
+            <>
+              <span className="watch-line" style={tint(route)}>
+                <BusFront size={17} />
+                {route.id}
+              </span>
+              {shownLabel && <strong>#{shownLabel}</strong>}
+              {synthetic && <span className="watch-status">Demo</span>}
+              {!tracked && (
+                <span className="watch-status" role="status">
+                  GPS unavailable
+                </span>
+              )}
+              <ChevronUp size={23} strokeWidth={2.6} />
+            </>
+          )}
+        </button>
+        {!canExpand && (
           <button
             className="close"
             aria-label="Close"
-            onClick={() => open("compact")}
+            onClick={() => open(collapse)}
           >
             <X size={20} />
           </button>
@@ -920,11 +998,11 @@ export default function Home() {
             </a>
           </>
         )}
-        {panel === "bus" && route && (
+        {(panel === "bus" || panel === "watchDetails") && route && (
           <>
             <h1 className="flex items-center gap-3">
               <BusFront />
-              {route.id} · {vehicle?.label ? "Bus " + vehicle.label : "Arrival"}
+              {route.id} · {shownLabel ? "Bus " + shownLabel : "Arrival"}
             </h1>
             <p>{route.title}</p>
             {vehicle && ("trip" in vehicle || selectedArrival) && (
@@ -951,9 +1029,20 @@ export default function Home() {
                 <ChevronRight />
               </button>
             )}
+            {panel === "bus" && tracked && (
+              <button
+                className="trip-action"
+                onClick={() => inspect(route, tracked)}
+              >
+                <Navigation />
+                View bus on map
+                <ChevronRight />
+              </button>
+            )}
             <h3>Route stops</h3>
             {(
-              route.patterns[vehicle?.pattern ?? 0] ?? route.patterns[0]
+              route.patterns[tracked?.pattern ?? vehicle?.pattern ?? 0] ??
+              route.patterns[0]
             ).ids.map((id, seq) => (
               <button key={seq} className="row" onClick={() => chooseStop(id)}>
                 <Badge route={route} />

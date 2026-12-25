@@ -191,7 +191,10 @@ test("LX close-up follows a fresh fix, survives theme changes and yields to gest
   await expect(pin).not.toHaveAttribute("data-bus-model");
   await pin.tap();
   await expect(pin).toHaveAttribute("data-bus-model", "LX");
-  await expect(page.locator(".sheet h1")).toContainText("LX · Bus example");
+  await expect(page.locator(".bus-strip")).toContainText("#example");
+  await expect(page.getByLabel("Point map north")).toBeVisible();
+  await expect(page.locator("header")).toBeHidden();
+  await expect(pin).toHaveCSS("opacity", "0");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
   await expect(pin).toHaveAttribute("data-bus-model", "LX");
@@ -211,10 +214,20 @@ test("LX close-up follows a fresh fix, survives theme changes and yields to gest
   expect(panned).toBeGreaterThan(original + 35);
   await emit(page, "buses", report(1030, [-74.43874, 40.52502]));
   await expect.poll(center).toBeGreaterThan(panned + 25);
+  await page.getByLabel("Follow bus").tap();
+  await expect
+    .poll(async () => Math.abs((await center()) - original))
+    .toBeLessThan(3);
+  await expect(page.getByLabel("Follow bus")).toHaveCount(0);
   await emit(page, "buses", report(1045, [-74.45, 40.54]));
   await expect(pin).not.toHaveAttribute("data-bus-model");
   await emit(page, "buses", { timestamp: 1060, now: 1060, buses: [] });
   await expect(pin).toHaveCount(0);
+  await expect(page.locator(".bus-strip")).toContainText("GPS unavailable");
+  await page.getByLabel("Exit bus view").tap();
+  await expect(
+    page.getByRole("button", { name: "LX", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   expect(calls).toEqual([]);
 });
 
@@ -252,10 +265,13 @@ test("a blocked 3D chunk leaves LX pins, details and arrivals available", async 
   await pin.tap();
   await expect.poll(() => blocked).toBeGreaterThan(0);
   await expect(pin).not.toHaveAttribute("data-bus-model");
+  await expect(pin).toHaveCSS("opacity", "1");
+  await page.getByLabel("Show bus details").tap();
   await expect(page.locator(".sheet")).toContainText(
     "Livingston Plaza · 3 min",
   );
   await page.getByLabel("Collapse panel").tap();
+  await page.getByLabel("Exit bus view").tap();
   await expect(page.locator(".eta")).toHaveText("3 min");
   expect(errors).toEqual([]);
   expect(calls).toEqual([]);
@@ -325,9 +341,8 @@ test("All Campus follows a matched bus and drops the model for unknown patterns"
   await expect(pin).not.toHaveAttribute("data-bus-model");
   await pin.tap();
   await expect(pin).toHaveAttribute("data-bus-model", "All Campus");
-  await expect(page.locator(".sheet h1")).toContainText(
-    "All Campus · Bus sample",
-  );
+  await expect(page.locator(".bus-strip")).toContainText("All Campus#sample");
+  await expect(page.locator(".bus-strip")).not.toContainText("min");
   await emit(page, "buses", {
     timestamp: 1015,
     now: 1015,
@@ -390,4 +405,132 @@ test("nearby buses share the map and refresh signs on reassignment", async ({
   );
   await expect(pin).toHaveAttribute("data-bus-model", "LX");
   expect(calls).toEqual([]);
+});
+
+test("phone bus view keeps the map clear, expands on swipe and restores the prior view", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setup(page, null);
+  const report = {
+    ...gps,
+    buses: [
+      {
+        time: 1000,
+        point: [-74.4394, 40.52433],
+        route: "LX",
+        pattern: 0,
+        id: "fixture",
+        label: "2742",
+      },
+    ],
+  };
+  await emit(page, "snapshot", { ...snapshot, buses: report });
+  const pin = page.getByLabel("LX bus 2742");
+  await expect(pin).toBeVisible();
+  await page.mouse.move(170, 248);
+  await page.mouse.down();
+  await page.mouse.move(192, 268, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  const original = await pin.boundingBox();
+  await pin.tap();
+  await expect(pin).toHaveAttribute("data-bus-model", "LX", { timeout: 12000 });
+  await expect(page.getByLabel("Point map north")).toBeVisible();
+  await expect(page.locator(".watch-line")).toHaveText("LX");
+  await expect(page.locator(".sheet")).toContainText("#2742");
+  await expect(page.locator(".station:visible")).toHaveCount(0);
+  await expect(page.locator(".sheet .row")).toHaveCount(0);
+  const bar = page.getByLabel("Show bus details");
+  const box = await bar.boundingBox();
+  expect(box.height).toBeLessThan(57);
+  await page.mouse.move(box.x + 100, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y - 60, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".sheet h1")).toContainText("LX · Bus 2742");
+  await expect(page.locator(".sheet")).toContainText(
+    "Livingston Plaza · 3 min",
+  );
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(bar).toBeVisible();
+  await page.getByLabel("Point map north").tap();
+  await expect
+    .poll(() =>
+      page
+        .locator(".bus-compass")
+        .evaluate((el) => getComputedStyle(el).transform),
+    )
+    .toBe("matrix(1, 0, 0, 1, 0, 0)");
+  await page.getByLabel("Exit bus view").tap();
+  await expect(
+    page.getByRole("button", { name: "LX", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => {
+      const restored = await pin.boundingBox();
+      return Math.hypot(restored.x - original.x, restored.y - original.y);
+    })
+    .toBeLessThan(2);
+  expect(errors).toEqual([]);
+});
+
+test("two-finger orbit and pinch keep the selected bus centered", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Touch input protocol");
+  await setup(page);
+  const bus = {
+    time: 1000,
+    point: [-74.4394, 40.52433],
+    route: "LX",
+    pattern: 0,
+    id: "fixture",
+    label: "orbit",
+  };
+  await emit(page, "snapshot", {
+    ...snapshot,
+    buses: { ...gps, buses: [bus] },
+  });
+  const pin = page.getByLabel("LX bus orbit");
+  await pin.tap();
+  await expect(pin).toHaveAttribute("data-bus-model", "LX", { timeout: 12000 });
+  const compass = page.locator(".bus-compass");
+  const angle = () =>
+    compass.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
+  const initial = await angle();
+  const cdp = await page.context().newCDPSession(page);
+  for (let i = 0; i <= 16; i++) {
+    const r = 68 + i * 2,
+      a = i * 0.058;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: i === 0 ? "touchStart" : "touchMove",
+      touchPoints: [-1, 1].map((d, k) => ({
+        id: k + 1,
+        x: 195 + Math.cos(a) * d * r,
+        y: 422 + Math.sin(a) * d * r,
+      })),
+    });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page.waitForTimeout(900);
+  const after = await angle();
+  expect(Math.abs(after - initial)).toBeGreaterThan(0.08);
+  await emit(page, "buses", {
+    now: 1015,
+    timestamp: 1015,
+    buses: [{ ...bus, time: 1015, point: [-74.43899, 40.52476] }],
+  });
+  await page.waitForTimeout(1800);
+  expect(Math.abs((await angle()) - after)).toBeLessThan(0.02);
+  await expect(page.getByLabel("Follow bus")).toHaveCount(0);
+  const box = await pin.boundingBox();
+  expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(3);
 });

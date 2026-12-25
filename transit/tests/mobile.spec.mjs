@@ -206,6 +206,9 @@ test("map marker shows the prediction for the same vehicle", async ({
   await page.goto("/");
   await expect(page.locator(".feed-status")).toHaveText("LIVE");
   await page.getByLabel("LX bus test0").tap();
+  await expect(page.locator(".bus-strip")).toContainText("#test0");
+  await expect(page.locator(".sheet .row")).toHaveCount(0);
+  await page.getByLabel("Show bus details").tap();
   await expect(page.locator(".sheet h1")).toContainText("LX · Bus test0");
   await expect(page.locator(".sheet")).toContainText("TripShot position");
   await expect(page.locator(".sheet")).toContainText(
