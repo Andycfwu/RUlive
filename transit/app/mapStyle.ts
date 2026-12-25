@@ -164,19 +164,7 @@ export function campusStyle(dark: boolean): StyleSpecification {
     source: "tiles",
     "source-layer": "building",
     filter: ["has", "render_height"],
-    paint: {
-      "fill-extrusion-color": dark ? "#465463" : "#e3dacf",
-      "fill-extrusion-height": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        17,
-        0,
-        18,
-        ["min", 8, ["max", 0, ["to-number", ["get", "render_height"], 0]]],
-      ],
-      "fill-extrusion-opacity": 0.91,
-    },
+    paint: reliefPaint(dark),
   });
   for (const water of [true, false]) {
     layers.push({
@@ -209,5 +197,28 @@ export function campusStyle(dark: boolean): StyleSpecification {
     },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     layers,
+  };
+}
+
+export function reliefPaint(
+  dark: boolean,
+): Extract<LayerSpecification, { type: "fill-extrusion" }>["paint"] {
+  return {
+    "fill-extrusion-color": dark ? "#465463" : "#e3dacf",
+    "fill-extrusion-height": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      17,
+      0,
+      18,
+      [
+        "case",
+        ["boolean", ["feature-state", "ruCovered"], false],
+        0,
+        ["min", 8, ["max", 0, ["to-number", ["get", "render_height"], 0]]],
+      ],
+    ],
+    "fill-extrusion-opacity": 0.91,
   };
 }

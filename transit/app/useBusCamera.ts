@@ -3,6 +3,7 @@ import type { Map as GLMap, MapLibreEvent } from "maplibre-gl";
 import type { FleetPin } from "./busLayer";
 import { roadPose } from "./motion";
 import { easeHeading, turnDelta, viewingAngle, viewingZoom } from "./camera";
+import { nearLivingston } from "./landmarks";
 
 type CameraView = {
   center: ReturnType<GLMap["getCenter"]>;
@@ -97,11 +98,12 @@ export function useBusCamera(
       if (!initialized) {
         initialized = true;
         const { clientWidth, clientHeight } = m.getContainer();
+        const landmarks = nearLivingston(center);
         m.easeTo({
           center,
           bearing: goal,
-          pitch: 48,
-          zoom: viewingZoom(clientWidth, clientHeight),
+          pitch: landmarks ? 53 : 48,
+          zoom: viewingZoom(clientWidth, clientHeight, landmarks),
           duration: reduced.matches ? 0 : 550,
         });
         return;

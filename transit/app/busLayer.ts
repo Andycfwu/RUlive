@@ -21,6 +21,8 @@ import {
 import type { Variant } from "./fleet";
 import { coach, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
+import { landmarkLayer } from "./landmarkLayer";
+import { entryZoom } from "./landmarks";
 
 export type FleetPin = {
   marker: Marker;
@@ -130,6 +132,7 @@ export function busLayer(
     sun,
   );
   let renderer: WebGLRenderer | undefined;
+  let buildings: ReturnType<typeof landmarkLayer> | undefined;
   function remove(id: string) {
     const entry = models.get(id);
     if (!entry) return;
@@ -143,6 +146,8 @@ export function busLayer(
       releasePaint(entry.key);
   }
   function dispose() {
+    buildings?.dispose();
+    buildings = undefined;
     for (const id of models.keys()) remove(id);
     for (const key of paints.keys()) releasePaint(key);
     const resources = new Set<{ dispose(): void }>();
@@ -172,6 +177,7 @@ export function busLayer(
       try {
         renderer = new WebGLRenderer({ canvas: m.getCanvas(), context: gl });
         renderer.autoClear = false;
+        buildings = landmarkLayer(m, scene, dark);
       } catch {
         dispose();
       }
@@ -184,14 +190,17 @@ export function busLayer(
         for (const [id, entry] of models) {
           const target = fleet.get(id);
           if (
-            zoom < 16.5 ||
+            zoom < entryZoom ||
             !target?.modelEligible ||
             target.paintKey !== entry.key ||
             target.marker.getElement() !== entry.pin
           )
             remove(id);
         }
-        if (zoom < 16.5) return;
+        if (zoom < entryZoom) {
+          buildings?.unload();
+          return;
+        }
         // Multiply at double precision around a nearby origin before uploading
         // to the GPU. Model +X east, +Y up, +Z south. Mercator +Z is up.
         const origin = MercatorCoordinate.fromLngLat(map.getCenter());
@@ -219,6 +228,7 @@ export function busLayer(
           .multiply(local);
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         const canvas = map.getCanvas();
+        let subject: Group | undefined;
         for (const [id, bus] of fleet) {
           const { marker, motion, frameTime, modelEligible } = bus;
           if (!modelEligible) continue;
@@ -252,6 +262,7 @@ export function busLayer(
               entry.pin.dataset.busNumber = entry.model.userData.reference;
           }
           const { model, pin } = entry;
+          if (bus.selected) subject = model;
           const at = MercatorCoordinate.fromLngLat(ll);
           const scale = at.meterInMercatorCoordinateUnits() / unit;
           model.position.set(
@@ -269,9 +280,18 @@ export function busLayer(
           if (pin.style.getPropertyValue("--bus-lift") !== lift + "px")
             pin.style.setProperty("--bus-lift", lift + "px");
         }
-        if (!models.size) return;
-        renderer.resetState();
-        renderer.render(scene, camera);
+        try {
+          const campus = buildings?.update(camera, origin, unit, subject);
+          if (!models.size && !campus) return;
+          renderer.resetState();
+          renderer.render(scene, camera);
+        } catch {
+          // A failed optional overlay must not remove the vehicle layer.
+          buildings?.dispose();
+          buildings = undefined;
+          renderer.resetState();
+          renderer.render(scene, camera);
+        }
       } catch {
         dispose();
       }

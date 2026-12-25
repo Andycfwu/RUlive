@@ -38,4 +38,8 @@ test("camera fits the shorter dimension on mobile without excessive zoom", () =>
   assert.equal(viewingZoom(390, 844), viewingZoom(844, 390));
   assert.ok(viewingZoom(320, 568) < viewingZoom(390, 844));
   assert.equal(viewingZoom(1200, 910), 20);
+  assert.equal(viewingZoom(390, 844, true), 18.72);
+  assert.ok(viewingZoom(320, 568, true) >= 18);
+  assert.equal(viewingZoom(844, 390, true), viewingZoom(390, 844, true));
+  assert.ok(viewingZoom(1200, 910, true) < viewingZoom(1200, 910));
 });

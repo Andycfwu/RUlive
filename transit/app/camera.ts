@@ -20,9 +20,13 @@ export function easeHeading(from: number, to: number, elapsedMs: number) {
   );
 }
 
-export function viewingZoom(width: number, height: number) {
+export function viewingZoom(width: number, height: number, landmarks = false) {
+  // On the Plaza approach a bus-only close-up cuts off almost the entire
+  // facade. Frame about one block on entry, then respect the rider's pinch.
+  const zoom =
+    (landmarks ? 18.72 : 19.65) + Math.log2(Math.min(width, height) / 390);
   return Math.min(
-    20,
-    Math.max(18.7, 19.65 + Math.log2(Math.min(width, height) / 390)),
+    landmarks ? 19.25 : 20,
+    Math.max(landmarks ? 18.32 : 18.7, zoom),
   );
 }

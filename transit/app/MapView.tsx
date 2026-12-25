@@ -10,6 +10,7 @@ import { distance } from "./network";
 import { endTime, updateMotion, position } from "./motion";
 import type { Appearance } from "./fleet";
 import type { FleetPin } from "./busLayer";
+import { entryZoom, nearLivingston } from "./landmarks";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
 const boundsCache = new Map<number, LngLatBounds>();
@@ -547,14 +548,15 @@ export default function MapView(props: Props) {
     if (inspectBus && showModels) void import("./busLayer").catch(() => {});
   }, [inspectBus, showModels]);
   useEffect(() => {
-    if (!map || !showModels) return;
+    if (!map || preview) return;
     let cancelled = false,
       loading = false;
     const attach = () => {
       if (
         cancelled ||
         loading ||
-        map.getZoom() < 16.5 ||
+        map.getZoom() < entryZoom ||
+        (!showModels && !nearLivingston(map.getCenter())) ||
         !map.getLayer("path") ||
         map.getLayer("bus-vehicles")
       )
@@ -564,7 +566,7 @@ export default function MapView(props: Props) {
         .then(({ busLayer }) => {
           if (
             !cancelled &&
-            map.getZoom() >= 16.5 &&
+            map.getZoom() >= entryZoom &&
             map.getLayer("path") &&
             !map.getLayer("bus-vehicles")
           )
@@ -578,16 +580,16 @@ export default function MapView(props: Props) {
           loading = false;
         });
     };
-    map.on("zoomend", attach);
+    map.on("moveend", attach);
     map.on("style.load", attach);
     attach();
     return () => {
       cancelled = true;
-      map.off("zoomend", attach);
+      map.off("moveend", attach);
       map.off("style.load", attach);
       if (map.getLayer("bus-vehicles")) map.removeLayer("bus-vehicles");
     };
-  }, [map, showModels, dark]);
+  }, [map, showModels, dark, preview]);
   useEffect(() => {
     if (!map || !user || immersive) return;
     const el = document.createElement("div");
