@@ -22,7 +22,8 @@ if (
 const monitor = createMonitor("worker");
 const url = process.env.TRANSIT_REDIS_URL;
 const store = url ? createStore(url) : null;
-const fleet = demo ? null : createFleet();
+const fleet =
+  demo || process.env.TRANSIT_DISABLE_FLEET === "yes" ? null : createFleet();
 const buses = createFeed(
   "buses",
   demo

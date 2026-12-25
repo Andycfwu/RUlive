@@ -34,3 +34,9 @@ unset RULIVE_DEMO_HOST
 ```
 
 The example name is a placeholder. With the variable unset, these checks use the Mac's local SSH tunnel. Passing the local tunnel check alone does not verify iPhone access.
+
+## Private LX test (3D.7F)
+
+Open `/lx-test` on the private HTTPS host to follow a **simulated** LX on the imported route near Livingston Plaza. Pan to release, tap the simulation label to follow again, and switch themes. The test runs on the device without GPS, live API calls or a second collector. It still loads map tiles. Use the root URL for real service. Only a reported, route-matched LX can trigger live 3D there.
+
+Before switching releases, check the schedule and walking graph, preserve the preceding image, stop the watchdog and stop the preceding collector. Keep `TRANSIT_DISABLE_FLEET=yes` in the private release.env while long-term fleet retention is pending separate review. This skips the worker's identity registry without changing vehicle and arrival polling. Verify worker health reports fleet disabled. Re-pin the watchdog per [operations](operations.md) after all five services pass health checks.

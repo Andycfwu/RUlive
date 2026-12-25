@@ -259,3 +259,40 @@ test("a blocked 3D chunk leaves LX pins, details and arrivals available", async 
   expect(errors).toEqual([]);
   expect(calls).toEqual([]);
 });
+
+test("LX simulation runs independently of live data", async ({
+  page,
+  browserName,
+}) => {
+  const requests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/"))
+      requests.push(request.url());
+  });
+  await page.goto("/lx-test", { waitUntil: "domcontentloaded" });
+  const follow = page.getByRole("button", { name: "LX simulation · Follow" });
+  await expect(follow).toBeVisible();
+  if (browserName === "chromium") {
+    const model = page.locator(".bus[data-lx-model]");
+    await expect(model).toBeVisible({ timeout: 15000 });
+    await page.mouse.move(195, 240);
+    await page.mouse.down();
+    await page.mouse.move(165, 240, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    const x = (await model.boundingBox()).x;
+    await expect
+      .poll(async () => Math.abs((await model.boundingBox()).x - x))
+      .toBeGreaterThan(5);
+    await follow.tap();
+    await expect
+      .poll(async () => {
+        const box = await model.boundingBox();
+        return Math.abs(box.x + box.width / 2 - 195);
+      })
+      .toBeLessThan(3);
+  }
+  await page.getByRole("button", { name: "Dark", exact: true }).tap();
+  await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
+  expect(requests).toEqual([]);
+});

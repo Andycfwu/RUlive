@@ -56,6 +56,18 @@ function matches(track: Track, point: Point) {
   return hits.filter((h) => h.error <= hits[0].error + 8);
 }
 
+// Sample the test vehicle on the same measured shape as marker motion.
+export function sampleRoute(
+  line: Point[],
+  start: number,
+  delta: number,
+): Point {
+  const track = measure(line);
+  if (!track.length) return line[start];
+  const d = (track.meters[start] + delta) % track.length;
+  return pointAt(track, d < 0 ? d + track.length : d);
+}
+
 function pointAt(track: Track, offset: number): Point {
   const { meters, line, length } = track;
   if (offset > length) offset %= length;

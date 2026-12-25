@@ -58,6 +58,7 @@ vendor/
 !/transit/README.md
 !/transit/app/*.ts
 !/transit/app/*.tsx
+!/transit/app/lx-test/page.tsx
 !/transit/app/*.css
 !/transit/scripts/*.mjs
 /transit/.gtfs/
