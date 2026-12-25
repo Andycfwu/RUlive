@@ -1,8 +1,19 @@
 # Private iPhone access
 
+For a current installation, use the private HTTPS root for service and `/lx-test` for the isolated simulation. The initial host setup below describes the earlier synthetic rehearsal.
+
+## Private Livingston buildings (3D.7I)
+
+1. Stage and check the [private derivatives](../README.md#livingston-buildings-3d7i). From `transit` run `node --experimental-strip-types scripts/check-landmarks.mjs --package`. This creates a separate, ignored archive of the eleven verified binary files. Keep it off GitHub. Preserve the preceding image, working directory, restricted environment, fleet guards and schedule for rollback.
+2. Transfer the verified archive only to the private host. Check its printed SHA-256 and extract into the new release's `transit/public` directory. The resulting `public/rulive` directory must be readable by the non-root Nginx user. Use a fresh directory and leave the parent release private. Only the edge service mounts the directory, read-only. Use the approved Compose override from the same commit. The existing public firewall and Tailscale Serve settings stay unchanged.
+3. Switch the stack using the existing single-worker procedure and [pin the watchdog](operations.md#install-or-pin-a-new-release). Through the local operator tunnel run `node --experimental-strip-types scripts/check-landmarks.mjs --served` to verify every response, digest, private cache policy and gzip. Check that the directory, raw models and other filenames return 404. Verify the shared feed, planner and dashboard.
+4. In Safari follow a matched vehicle near Livingston Plaza. Use `/lx-test` if service is elsewhere. Check the three apartments, rotate until a building is between you and the bus, pan toward the Student Center, Dining Commons and Business School, switch appearances and return to the overview. Repeat over cellular for several minutes. Watch for stutters, unexpected reloads, heat or stuck covers. Phone performance requires a physical device check.
+
+## Initial synthetic host setup
+
 The Ohio host runs the synthetic app on 127.0.0.1:4189. Tailscale Serve can proxy that address to port 443 within the tailnet. Keep public web ports closed and leave the SSH rule restricted. No app code, public DNS zone or domain purchase is needed. The [Tailscale HTTPS guide](https://tailscale.com/docs/how-to/set-up-https-certificates) explains public certificate logging. Keep the machine name generic. Anyone allowed by the tailnet's access policy can reach the service. Use a personal tailnet or a narrowly scoped access policy.
 
-## On the phone
+## Initial synthetic test on the phone
 
 1. Sign in to the Tailscale iPhone app on the same tailnet as bus-demo, allow the VPN profile and connect.
 2. Open the full HTTPS address shown by the operator in Safari. Check the DEMO label. Select LX, open the board and switch themes. Allow location only if desired. The stops, positions and times are simulated.

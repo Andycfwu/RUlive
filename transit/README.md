@@ -50,6 +50,30 @@ Three.js loads on selection or a manual close zoom. Nearby models share the MapL
 
 For local performance checks, point `TEST_URL` at a loopback production build. Run `npm run bench:mobile` for cold opening and isolation, then `node scripts/bench-bus.mjs` for the moving view. Both use synthetic feed data and blank base tiles. The latter samples browser animation callbacks, recorded gaps, model readiness, WebGL output changes and a single shared canvas. It includes Chromium with a 4× CPU slowdown and a WebKit viewport. These timings do not measure a physical iPhone, GPU throughput, mobile data or sustained thermal behavior.
 
+## Livingston buildings (3D.7I)
+
+Tap any matched bus near Livingston Plaza, or zoom into Livingston by hand. The existing map loads the RuLive neighborhood from zoom 16.5. Following a bus in this area starts a little wider to include the street and facades. Pinch for a closer look. If the Business School or another building blocks the selected bus, a small area of that building fades. The normal overview, arrival board and location controls are unchanged. The independent `/lx-test` ride is always simulated.
+
+The private catalog uses the 14.5 viewer build `00c81be50019`. It covers Apartments A, B and C, the Student Center, Dining Commons, Beck Hall, Tillett Hall, Carr Library, Lucy Stone Hall and Rutgers Business School. The pedestrian bridge is a separate mesh. The authored lightweight variants preserve exterior form and colors with simpler surface details. The ordinary basemap fills the remaining area.
+
+### Staging and verification
+
+Use Python 3.11 with NumPy 1.26.4 and pyproj 3.7.2. Run the following from `transit` with `RULIVE_ROOT` pointing to the read-only source checkout. Use an isolated private preview.
+
+```sh
+python -B tools/landmarks/stage.py "$RULIVE_ROOT"
+node --experimental-strip-types scripts/check-landmarks.mjs
+npm run check
+npm test
+npm run build
+```
+
+The stager verifies the master receipt, manifest, registered elevations, distance meshes and landmark source hashes. The source grid is EPSG 6526. It converts grid east, height and negative north into Mercator offsets in metres at a local anchor before rounding to centimetres. Both levels of a building use the same reference grade. Below-grade skirts stop at the flat street plane. These are display meshes only. They confer no walking, collision, roadway height or accessibility information.
+
+The compact pack contains the distant meshes and hashes for the close views. The renderer uses one MapLibre canvas, checks each download, prioritizes the nearest and approaching blocks, allows at most two concurrent requests and keeps up to three detailed buildings. Data Saver retains the neighborhood. Low hardware limits and repeated slow frames lower the detail budget. Leaving coverage aborts requests and disposes meshes and shadows. Missing assets leave the regular map or the lower tier available. No building loader runs on the transit server or changes feed polling.
+
+Run Playwright against the loopback production server with `TEST_URL` set. The private asset tests require the staged files. `BASEMAP=openfreemap node --experimental-strip-types scripts/bench-bus.mjs` uses real basemap tiles with synthetic positions. The Apartment A draw count measures indexed submissions during motion, separate from animation callback rates. For the private release, see [serving and phone checks](deploy/iphone.md#private-livingston-buildings-3d7i).
+
 ## Marker motion
 
 The first report places a marker immediately. Subsequent reports for the same vehicle and path animate along its TripShot shape. Catch-up lasts 500 ms plus 12 ms per metre of travel, capped at three seconds or the interval between fixes, whichever is shorter. Short hops finish sooner. The marker slows at the report. It waits there unless the following checks allow a brief estimate. The line overlay still shows the most frequent scheduled pattern, so a bus on a variant may leave that line. This bounds animation delay only. GPS acquisition, provider refresh and network latency still affect the age of the reported position. TripShot arrival times and raw reports remain independent of this visual estimate.

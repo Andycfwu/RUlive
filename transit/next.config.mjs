@@ -4,6 +4,13 @@ export default {
   async headers() {
     return [
       {
+        source: "/rulive/:digest([a-f0-9]{64}).bin",
+        headers: [
+          { key: "Cache-Control", value: "private, max-age=604800, immutable" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+        ],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

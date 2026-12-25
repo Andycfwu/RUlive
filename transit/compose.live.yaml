@@ -3,6 +3,11 @@ x-approved: &approved
   image: rulive-transit:schedule-${GTFS_SHA256:?Set the reviewed archive digest}
   restart: "no"
 services:
+  edge:
+    # Only the private edge can serve the staged derivatives. These files
+    # never enter the app image, collector, or source archive.
+    volumes:
+      - ./public/rulive:/srv/rulive:ro
   web:
     <<: *approved
     build:

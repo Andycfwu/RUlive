@@ -1,4 +1,5 @@
-// Repeatable local stress sample. The reports and base tiles are fixtures.
+// Repeatable local stress sample. Reports are always fixtures. Optionally
+// use the real basemap for a single-device comparison.
 // Keep the real map projection, route shape, camera, model and motion code.
 import { chromium, webkit } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -6,6 +7,11 @@ import { routes, stops, distance } from "../app/network.ts";
 import { pathFor } from "../app/geometry.ts";
 import { sampleRoute } from "../app/motion.ts";
 import network from "../app/gtfs.json" with { type: "json" };
+import { existsSync } from "node:fs";
+import { neighborhood } from "../app/landmarks.ts";
+
+const withTiles = process.env.BASEMAP === "openfreemap";
+const staged = existsSync("public/rulive/" + neighborhood + ".bin");
 
 const origin = new URL(process.env.TEST_URL || "http://127.0.0.1:4188");
 assert(["127.0.0.1", "localhost"].includes(origin.hostname));
@@ -50,6 +56,7 @@ for (const { browser, width, height, slowdown, label } of samples) {
       if (url.origin === origin.origin && !url.pathname.startsWith("/api/"))
         return r.continue();
       if (url.hostname === "tiles.openfreemap.org") {
+        if (withTiles) return r.continue();
         const headers = { "access-control-allow-origin": "*" };
         return url.pathname === "/planet"
           ? r.fulfill({
@@ -68,6 +75,16 @@ for (const { browser, width, height, slowdown, label } of samples) {
     await page.clock.setFixedTime(new Date("2026-12-18T17:00:00Z"));
     await page.addInitScript(
       ({ points, label, version }) => {
+        // Apartment A, pinned 14.5 exterior. Its 45,771 triangles are one
+        // indexed draw. Count submissions separately from browser callbacks.
+        window.facadeFrames = 0;
+        const gl = WebGL2RenderingContext.prototype;
+        const draw = gl.drawElements;
+        gl.drawElements = function (mode, count, type, offset) {
+          if (mode === this.TRIANGLES && count === 45771 * 3)
+            window.facadeFrames++;
+          return draw.call(this, mode, count, type, offset);
+        };
         localStorage.setItem("auto-location", "off");
         window.EventSource = class extends EventTarget {
           constructor() {
@@ -134,11 +151,20 @@ for (const { browser, width, height, slowdown, label } of samples) {
     const firstModelMs = await page.evaluate(() =>
       Math.round(performance.now() - window.tapped),
     );
+    if (staged) {
+      await page.waitForFunction(() => window.facadeFrames > 0, undefined, {
+        timeout: 10000,
+      });
+    }
+    const firstFacadeMs = staged
+      ? await page.evaluate(() => Math.round(performance.now() - window.tapped))
+      : null;
     await page.waitForTimeout(700);
     const values = await page.evaluate(async () => {
       const marker = document.querySelector(".bus");
       const transforms = new Set();
       const frames = [];
+      const draws = window.facadeFrames;
       const start = performance.now();
       let last = start;
       window.startRun();
@@ -156,6 +182,8 @@ for (const { browser, width, height, slowdown, label } of samples) {
       frames.sort((a, b) => a - b);
       return {
         variant: marker.dataset.busVariant,
+        apartmentDraws: window.facadeFrames - draws,
+        detail: document.querySelector("canvas").dataset.facades,
         rafPerSecond: Number(
           ((1000 * frames.length) / (last - start)).toFixed(1),
         ),
@@ -167,6 +195,11 @@ for (const { browser, width, height, slowdown, label } of samples) {
     });
     assert.deepEqual(errors, []);
     assert.equal(values.canvases, 1);
+    if (staged)
+      assert.ok(
+        values.apartmentDraws > 0,
+        "No building submission during motion",
+      );
     assert.ok(values.variant && values.variant !== "generic");
     // The pin may stay centered on every frame while its geographic position
     // changes. Check the underlying WebGL output during the moving run too.
@@ -180,7 +213,9 @@ for (const { browser, width, height, slowdown, label } of samples) {
         width,
         height,
         slowdown,
+        withTiles,
         firstModelMs,
+        firstFacadeMs,
         ...values,
       }),
     );
