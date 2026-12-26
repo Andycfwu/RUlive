@@ -179,6 +179,33 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
   const canvas = map.getCanvas();
   const reveal = new Vector3();
   let restore: (() => void) | undefined;
+  // Bake the existing silhouette masks once into a shared atlas. Sampling
+  // in ground coordinates lets the shadow cross curbs and slopes without
+  // intersecting them or requiring a live depth map on every camera move.
+  let atlas: CanvasTexture | undefined;
+  function shadows(small: boolean) {
+    if (atlas) return atlas;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = small ? 512 : 1024;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const unit = canvas.width / 704;
+    context.scale(unit, unit);
+    context.translate(304, 160);
+    for (const { shadow } of sites) {
+      if (!shadow?.material.map) continue;
+      const { width, height } = shadow.geometry.parameters;
+      context.drawImage(
+        shadow.material.map.image as HTMLCanvasElement,
+        shadow.position.x - width / 2,
+        shadow.position.z - height / 2,
+        width,
+        height,
+      );
+    }
+    atlas = new CanvasTexture(canvas);
+    return atlas;
+  }
   let last = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   function record() {
@@ -205,6 +232,8 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
     for (const request of loading.values()) request.abort();
     loading.clear();
     if (!sites.length) return;
+    atlas?.dispose();
+    atlas = undefined;
     restore?.();
     restore = undefined;
     for (const site of sites) {
@@ -385,6 +414,10 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
         : 0;
       const height = weight * (site.grade - (frame?.level ?? 0));
       site.blend.value = weight;
+      if (site.shadow) {
+        site.shadow.material.opacity = (dark ? 0.29 : 0.19) * (1 - weight);
+        site.shadow.visible = weight < 0.99;
+      }
       site.low.position.y = height;
       if (site.high) site.high.position.y = height;
     }
@@ -437,6 +470,7 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
   }
   return {
     ready: () => sites.length > 0,
+    shadows,
     update,
     unload,
     dispose() {

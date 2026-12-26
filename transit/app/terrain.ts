@@ -149,16 +149,17 @@ export type SurfaceFrame = {
   strength: number;
   scale: number;
   terrain: Terrain;
-  loaded: (x: number, z: number) => boolean;
+  loaded: (x: number, z: number) => number;
 };
 
 // Match the feathering in the ground shader. A missing cell never raises
 // a vehicle above the flat map. The same rule applies to detached cameras.
 export function groundWeight(frame: SurfaceFrame, x: number, z: number) {
-  if (!frame.loaded(x, z)) return 0;
+  const tile = frame.loaded(x, z);
+  if (!tile) return 0;
   const d = Math.hypot(x - frame.x, z - frame.z) / frame.radius;
   const u = Math.max(0, Math.min(1, (d - 0.62) / 0.38));
-  return frame.strength * (1 - u * u * (3 - 2 * u));
+  return edgeWeight(x, z) * tile * frame.strength * (1 - u * u * (3 - 2 * u));
 }
 
 function axle(
@@ -215,4 +216,35 @@ export function roadSupport(
   }
   if (center === undefined) return;
   return { height: center, pitch: 0, roll: 0, both: false };
+}
+
+// Filter centimetre-level changes and grid-edge noise in the camera alone.
+// Never lag far enough to pull the subject away from the marker. Re-anchor
+// immediately on a new focus, a tab wake or a reduced-motion preference.
+export function followGrade(
+  previous: number | undefined,
+  next: number,
+  elapsed: number,
+  reduced: boolean,
+) {
+  if (
+    previous === undefined ||
+    reduced ||
+    elapsed > 300 ||
+    Math.abs(next - previous) > 1.25 ||
+    Math.abs(next - previous) < 0.001
+  )
+    return next;
+  const residual = (previous - next) * Math.exp(-Math.max(0, elapsed) / 150);
+  return next + Math.max(-0.16, Math.min(0.16, residual));
+}
+
+// The finished R8 surface is the union of two strips, narrower on the
+// north lawn. Inset a few metres from the measured 2 m coverage grid and
+// taper through the last 24 m so the cut edge never crosses the street.
+export function edgeWeight(x: number, z: number) {
+  const north = Math.min(x + 162, 272 - x, z + 120, 534 - z);
+  const south = Math.min(x + 282, 361 - x, z - 153, 534 - z);
+  const t = Math.max(0, Math.min(1, Math.max(north, south) / 24));
+  return t * t * (3 - 2 * t);
 }

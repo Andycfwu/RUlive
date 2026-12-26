@@ -100,3 +100,28 @@ test("incomplete coverage and the edge of a tile set return to the flat map", as
   assert.equal(groundWeight(f, 2, 116), 0);
   assert(Math.abs(groundWeight(f, 2, 97) - 0.5) < 1e-8);
 });
+
+test("grade follow is frame-rate independent, bounded, and resets on a camera jump", async () => {
+  const { followGrade } = await import("../app/terrain.ts");
+  const a = followGrade(0, 0.12, 30, false);
+  assert(a > 0 && a < 0.12);
+  assert(
+    Math.abs(
+      a - followGrade(followGrade(0, 0.12, 15, false), 0.12, 15, false),
+    ) < 1e-6,
+  );
+  assert(Math.abs(followGrade(0, -0.9, 16, false) + 0.9) <= 0.16001);
+  assert.equal(followGrade(0, 2, 16, false), 2);
+  assert.equal(followGrade(0, 0.5, 16, true), 0.5);
+  assert.equal(followGrade(0, 0.5, 401, false), 0.5);
+});
+
+test("the northern and southern coverage edges blend into the standard basemap", async () => {
+  const { edgeWeight } = await import("../app/terrain.ts");
+  assert.equal(edgeWeight(-31, 31), 1);
+  assert.equal(edgeWeight(-198, 248), 1);
+  assert.equal(edgeWeight(-198, 105), 0);
+  assert.equal(edgeWeight(-198, 165), 0.5);
+  assert.equal(edgeWeight(350, 600), 0);
+  assert.equal(edgeWeight(325, 522), 0.5);
+});

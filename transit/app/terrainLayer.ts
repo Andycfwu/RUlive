@@ -7,7 +7,8 @@ import {
   Mesh,
   Scene,
   ShaderMaterial,
-  Vector2,
+  Vector4,
+  type Texture,
   type Camera,
   type WebGLRenderer,
 } from "three";
@@ -16,6 +17,8 @@ import {
   decodeCell,
   decodeTerrain,
   heightAt,
+  followGrade,
+  edgeWeight,
   nearbyTiles,
   terrainIndex,
   tileSize,
@@ -47,33 +50,55 @@ function surface(dark: boolean) {
       palette: {
         value: palette.map((c) => new Color(c).convertLinearToSRGB()),
       },
-      center: { value: new Vector2() },
+      mask: { value: null },
+      shade: { value: dark ? 0.27 : 0.145 },
+      coach: { value: new Vector4() },
+      halfLength: { value: 0 },
+      cellFade: { value: 1 },
       radius: { value: 1 },
       strength: { value: 1 },
     },
     vertexShader: `
    attribute float surface;
+   attribute float coverage;
    uniform vec3 palette[12];
    varying vec3 tone;
    varying vec3 point;
+   varying vec2 shadowUV;
+   varying float edge;
    void main(){
      tone=palette[int(surface)];
+     edge=coverage;
+     shadowUV=vec2((position.x+304.)/704.,1.-(position.z+160.)/704.);
      point=(modelMatrix*vec4(position,1.)).xyz;
      gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
    }`,
     fragmentShader: `
-   uniform vec2 center;
+   uniform sampler2D mask;
+   uniform float shade;
+   uniform float cellFade;
+   uniform vec4 coach;
+   uniform float halfLength;
    uniform float radius;
    uniform float strength;
    varying vec3 point;
+   varying vec2 shadowUV;
+   varying float edge;
    varying vec3 tone;
    void main(){
-     float alpha=strength*(1.-smoothstep(.62,1.,distance(point.xz,center)/radius));
+     float alpha=edge*strength*cellFade*(1.-smoothstep(.62,1.,length(point.xz)/radius));
      if(alpha<.005)discard;
      vec3 n=normalize(cross(dFdx(point),dFdy(point)));
      if(n.y<0.)n=-n;
      float diffuse=clamp(dot(n,normalize(vec3(-.45,.83,-.36))),0.,1.);
-     gl_FragColor=vec4(tone*(.76+.29*diffuse),alpha);
+     float light=1.-texture2D(mask,shadowUV).a*shade;
+     // Selected coach contact follows the actual pavement, including camber.
+     if(halfLength>0.){
+       vec2 local=point.xz-coach.xy-vec2(.28,.21);
+       vec2 d=abs(vec2(dot(local,coach.wz),dot(local,vec2(-coach.z,coach.w))))-vec2(1.22,halfLength);
+       light*=.64+.36*smoothstep(-.15,.87,max(d.x,d.y));
+     }
+     gl_FragColor=vec4(tone*light*(.76+.29*diffuse),alpha);
    }`,
   });
 }
@@ -86,18 +111,30 @@ function groundMesh(
   const geo = new BufferGeometry();
   const n = data.vertices.length / 4;
   const xyz = new Float32Array(n * 3),
-    kind = new Uint8Array(n);
+    kind = new Uint8Array(n),
+    coverage = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     xyz[i * 3] = cell.x + data.vertices[i * 4] / 100;
     xyz[i * 3 + 1] = data.vertices[i * 4 + 1] / 1000;
     xyz[i * 3 + 2] = cell.z + data.vertices[i * 4 + 2] / 100;
+    coverage[i] = Math.round(255 * edgeWeight(xyz[i * 3], xyz[i * 3 + 2]));
     kind[i] = data.vertices[i * 4 + 3];
   }
   geo.setAttribute("position", new BufferAttribute(xyz, 3));
+  geo.setAttribute("coverage", new BufferAttribute(coverage, 1, true));
   geo.setAttribute("surface", new BufferAttribute(kind, 1));
   geo.setIndex(new BufferAttribute(data.indices, 1));
   geo.computeBoundingSphere();
-  return new Mesh(geo, material);
+  const obj = new Mesh(geo, material);
+  obj.userData.x = cell.x;
+  obj.userData.z = cell.z;
+  obj.userData.since = performance.now();
+  obj.userData.fade = 0;
+  obj.onBeforeRender = () => {
+    material.uniforms.cellFade.value = obj.userData.fade;
+    material.uniformsNeedUpdate = true;
+  };
+  return obj;
 }
 
 // One extra pass in the same WebGL context, below MapLibre's labels, route
@@ -116,9 +153,9 @@ export function terrainLayer(map: GLMap, dark: boolean) {
         Math.abs(obj.userData.x - x) <= tileSize / 2 &&
         Math.abs(obj.userData.z - z) <= tileSize / 2
       )
-        return true;
+        return obj.userData.fade as number;
     }
-    return false;
+    return 0;
   }
   let data: Terrain | undefined;
   const nav = navigator as Navigator & {
@@ -127,7 +164,9 @@ export function terrainLayer(map: GLMap, dark: boolean) {
   };
   const small = nav.hardwareConcurrency <= 4 || (nav.deviceMemory ?? 8) <= 4;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let start = 0;
+  let start = 0,
+    last = 0,
+    previous: number | undefined;
   function release(key: string) {
     const obj = active.get(key);
     if (obj) {
@@ -144,6 +183,8 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     for (const key of active.keys()) release(key);
     data = undefined;
     start = 0;
+    previous = undefined;
+    material.uniforms.mask.value = null;
     delete canvas.dataset.terrain;
   }
   function request(cell?: Cell) {
@@ -166,8 +207,6 @@ export function terrainLayer(map: GLMap, dark: boolean) {
           const decoded = await decodeCell(raw, cell);
           if (ctrl.signal.aborted) return;
           const mesh = groundMesh(cell, decoded, material);
-          mesh.userData.x = cell!.x;
-          mesh.userData.z = cell!.z;
           active.set(key, mesh);
           scene.add(mesh);
           start ||= performance.now();
@@ -191,12 +230,13 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     camera: Camera,
     origin: MercatorCoordinate,
     unit: number,
-    ready: boolean,
+    shadows: ((small: boolean) => Texture | undefined) | undefined,
+    bus?: { x: number; z: number; bearing: number; length: number },
   ) {
     frame = undefined;
     const zoom = map.getZoom();
     if (
-      !ready ||
+      !shadows ||
       !nearLivingston(map.getCenter()) ||
       zoom < 17.35 ||
       nav.connection?.saveData
@@ -239,11 +279,33 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     const now = performance.now();
     const fade = reduced.matches ? 1 : Math.min(1, (now - start) / 240);
     const strength = fade * Math.min(1, (zoom - 17.35) / 0.68);
-    if (fade < 1) map.triggerRepaint();
+    let fading = false;
+    for (const mesh of active.values()) {
+      mesh.userData.fade = reduced.matches
+        ? 1
+        : Math.min(1, (now - mesh.userData.since) / 185);
+      fading ||= mesh.userData.fade < 1;
+    }
+    material.uniforms.mask.value = shadows(small);
+    material.uniforms.halfLength.value = bus ? bus.length / 2 : 0;
+    if (bus)
+      material.uniforms.coach.value.set(
+        bus.x,
+        bus.z,
+        Math.sin(bus.bearing),
+        Math.cos(bus.bearing),
+      );
     material.uniforms.radius.value = radius;
     material.uniforms.strength.value = strength;
     const scale = meter / unit;
-    const level = heightAt(data.road, x, z) ?? heightAt(data.grade, x, z) ?? 0;
+    // All surfaces and vehicles share this origin. Changing it moves the
+    // view vertically without disturbing MapLibre input or the GPS track.
+    const target =
+      heightAt(data.road, x, z) ?? heightAt(data.grade, x, z) ?? previous ?? 0;
+    const level = followGrade(previous, target, now - last, reduced.matches);
+    previous = level;
+    last = now;
+    if (fade < 1 || fading || level !== target) map.triggerRepaint();
     frame = { x, z, level, radius, strength, scale, terrain: data, loaded };
     scene.scale.set(scale, scale * strength, scale);
     scene.position.set(-x * scale, -level * scale * strength, -z * scale);

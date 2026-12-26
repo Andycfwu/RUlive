@@ -111,6 +111,7 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
     shadow ??= footprint();
     const contact = shadow.clone();
     contact.scale.set(3.5, model.userData.length + 1.13, 1);
+    contact.name = "road-contact";
     model.add(contact);
     model.userData.frontAxle = -model.getObjectByName("FrontRight")!.position.z;
     model.userData.rearAxle = model.getObjectByName("RearRight")!.position.z;
@@ -218,7 +219,29 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
         const { origin, unit } = project(
           options.defaultProjectionData.mainMatrix,
         );
-        ground.draw(renderer, camera, origin, unit, !!buildings?.ready());
+        let bus;
+        for (const [id, entry] of models) {
+          const pin = fleet.get(id);
+          if (!pin?.selected || !pin.modelEligible) continue;
+          const pose = roadPose(pin.motion, pin.frameTime);
+          if (!pose) continue;
+          const at = MercatorCoordinate.fromLngLat(pin.marker.getLngLat());
+          bus = {
+            x: (at.x - origin.x) / unit,
+            z: (at.y - origin.y) / unit,
+            bearing: pose.bearing,
+            length: entry.model.userData.length,
+          };
+          break;
+        }
+        ground.draw(
+          renderer,
+          camera,
+          origin,
+          unit,
+          buildings?.ready() ? buildings.shadows : undefined,
+          bus,
+        );
       } catch {
         ground.dispose();
         ground = undefined;
@@ -332,6 +355,8 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
               roll = contact.roll * weight;
             }
           }
+          model.getObjectByName("road-contact")!.visible =
+            !bus.selected || mode === "flat";
           if (pin.dataset.support !== mode) pin.dataset.support = mode;
           model.rotation.set(pitch, -pose.bearing, roll, "YXZ");
           for (const wheel of model.children) {
