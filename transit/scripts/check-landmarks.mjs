@@ -12,12 +12,19 @@ import {
 } from "../app/landmarks.ts";
 import { demoOrigin } from "./demo-origin.mjs";
 
+import {
+  decodeTerrain,
+  decodeCell,
+  terrainIndex,
+  heightAt,
+} from "../app/terrain.ts";
+
 const mode = process.argv[2];
 assert([undefined, "--package", "--served"].includes(mode));
 const names = [];
 let bytes = 0,
   triangles = 0;
-async function load(hash) {
+async function load(hash, decode = decodeLandmarks) {
   assert.match(hash, /^[a-f0-9]{64}$/);
   const name = "rulive/" + hash + ".bin";
   names.push(name);
@@ -47,7 +54,7 @@ async function load(hash) {
     raw = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
   }
   bytes += raw.byteLength;
-  return decodeLandmarks(raw, hash);
+  return decode(raw, hash);
 }
 
 function bounds(part) {
@@ -91,10 +98,40 @@ for (const part of parts) {
   assert(overlapsBuilding(bounds(high), low), "Misaligned levels " + part.id);
 }
 assert.equal(new Set(names).size, 11);
-const report = { index: neighborhood, files: names.length, bytes, triangles };
+const ground = await load(terrainIndex, decodeTerrain);
+let groundTriangles = 0;
+const categories = new Set();
+for (const cell of ground.tiles) {
+  const { vertices, indices } = await load(cell.hash, (data) =>
+    decodeCell(data, cell),
+  );
+  assert(!indices.some((i) => i >= vertices.length / 4));
+  for (let i = 0; i < vertices.length; i += 4) {
+    assert(
+      Math.abs(vertices[i]) <= 6600 &&
+        Math.abs(vertices[i + 1]) <= 10000 &&
+        Math.abs(vertices[i + 2]) <= 6600,
+    );
+    categories.add(vertices[i + 3]);
+  }
+  groundTriangles += indices.length / 3;
+}
+assert.equal(categories.size, 11);
+assert(groundTriangles > 470000);
+assert.equal(new Set(names).size, 55);
+assert(Math.abs(heightAt(ground.road, -31.33, 31.03) - 0.223) < 0.05);
+assert.equal(heightAt(ground.road, 134, 154), undefined);
+const report = {
+  index: neighborhood,
+  terrainIndex,
+  files: names.length,
+  bytes,
+  triangles,
+  groundTriangles,
+};
 if (mode === "--package") {
   mkdirSync(".preview", { recursive: true });
-  const file = ".preview/landmarks-" + neighborhood.slice(0, 12) + ".tar.gz";
+  const file = ".preview/terrain-" + terrainIndex.slice(0, 12) + ".tar.gz";
   execFileSync("tar", ["-czf", file, "-C", "public", ...names], {
     env: { ...process.env, COPYFILE_DISABLE: "1" },
   });

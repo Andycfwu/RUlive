@@ -29,10 +29,7 @@ export type CampusPart = {
 
 // Only decode digest-checked local packs. Header + aligned attribute arrays,
 // no glTF extensions, remote textures, URLs or runtime reprojection of vertices.
-export async function decodeLandmarks(
-  buffer: ArrayBuffer,
-  hash: string,
-): Promise<CampusPart[]> {
+export async function verifyPack(buffer: ArrayBuffer, hash: string) {
   if (buffer.byteLength > 1_500_000 || !digest.test(hash))
     throw Error("Invalid landmark pack");
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", buffer));
@@ -40,6 +37,13 @@ export async function decodeLandmarks(
     "",
   );
   if (actual !== hash) throw Error("Landmark digest mismatch");
+}
+
+export async function decodeLandmarks(
+  buffer: ArrayBuffer,
+  hash: string,
+): Promise<CampusPart[]> {
+  await verifyPack(buffer, hash);
   const length = new DataView(buffer).getUint32(0, true);
   if (length > 4096 || length % 4) throw Error("Bad landmark header");
   const header = JSON.parse(
@@ -76,7 +80,7 @@ export async function decodeLandmarks(
   return parts;
 }
 
-export async function readLandmarks(hash: string, signal: AbortSignal) {
+export async function readPack(hash: string, signal: AbortSignal) {
   if (!digest.test(hash)) throw Error("Invalid landmark name");
   const response = await fetch("/rulive/" + hash + ".bin", {
     signal,
@@ -88,7 +92,11 @@ export async function readLandmarks(hash: string, signal: AbortSignal) {
     Number(response.headers.get("content-length")) > 1_500_000
   )
     throw Error("Landmark unavailable");
-  return decodeLandmarks(await response.arrayBuffer(), hash);
+  return response.arrayBuffer();
+}
+
+export async function readLandmarks(hash: string, signal: AbortSignal) {
+  return decodeLandmarks(await readPack(hash, signal), hash);
 }
 
 // Bounds in anchor-relative east/south metres. Compare individual polygons
