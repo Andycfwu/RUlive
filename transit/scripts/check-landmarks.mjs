@@ -22,7 +22,8 @@ import {
 const mode = process.argv[2];
 assert([undefined, "--package", "--served"].includes(mode));
 const names = [];
-let bytes = 0,
+let gzipped = 0,
+  bytes = 0,
   triangles = 0;
 async function load(hash, decode = decodeLandmarks) {
   assert.match(hash, /^[a-f0-9]{64}$/);
@@ -40,12 +41,25 @@ async function load(hash, decode = decodeLandmarks) {
       result.headers.get("cache-control") ?? "",
       /private.*immutable/,
     );
-    assert.equal(result.headers.get("content-encoding"), "gzip");
     assert.equal(
       result.headers.get("cross-origin-resource-policy"),
       "same-origin",
     );
     raw = await result.arrayBuffer();
+    // The edge sets gzip_min_length 512. Two tiny boundary cells are
+    // below that threshold. Require identity plus the exact length there.
+    const encoding = result.headers.get("content-encoding");
+    if (raw.byteLength < 512) {
+      assert.equal(encoding, null, name);
+      assert.equal(
+        result.headers.get("content-length"),
+        String(raw.byteLength),
+        name,
+      );
+    } else {
+      assert.equal(encoding, "gzip", name);
+      gzipped++;
+    }
   } else {
     const path = resolve("public", name);
     assert.equal(realpathSync(path), path);
@@ -131,6 +145,8 @@ const report = {
   triangles,
   groundTriangles,
 };
+if (mode === "--served")
+  Object.assign(report, { gzipped, identity: names.length - gzipped });
 if (mode === "--package") {
   mkdirSync(".preview", { recursive: true });
   const file = ".preview/terrain-" + terrainIndex.slice(0, 12) + ".tar.gz";
