@@ -110,3 +110,33 @@ export function heightAt(grid: Grid, x: number, z: number) {
     }
   return weight >= 0.5 ? total / (weight * 100) : undefined;
 }
+
+// Rank by the nearest edge so crossing a seam keeps both sides available.
+export function nearbyTiles(
+  tiles: Cell[],
+  x: number,
+  z: number,
+  radius: number,
+  resident: ReadonlySet<string>,
+  limit: number,
+) {
+  return tiles
+    .map((cell) => {
+      const dx = Math.abs(cell.x - x),
+        dz = Math.abs(cell.z - z);
+      const distance = Math.hypot(
+        Math.max(0, dx - tileSize / 2),
+        Math.max(0, dz - tileSize / 2),
+      );
+      const keep = resident.has(cell.hash);
+      return {
+        cell,
+        score: distance + Math.hypot(dx, dz) * 0.12 - (keep ? 15 : 0),
+        eligible: distance < radius + (keep ? 18 : 8),
+      };
+    })
+    .filter((e) => e.eligible)
+    .sort((a, b) => a.score - b.score)
+    .slice(0, limit)
+    .map((e) => e.cell);
+}

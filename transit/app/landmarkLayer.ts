@@ -404,6 +404,7 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
     return true;
   }
   return {
+    ready: () => sites.length > 0,
     update,
     unload,
     dispose() {

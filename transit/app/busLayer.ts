@@ -22,6 +22,7 @@ import type { Variant } from "./fleet";
 import { coach, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
 import { landmarkLayer } from "./landmarkLayer";
+import { terrainLayer } from "./terrainLayer";
 import { entryZoom } from "./landmarks";
 
 export type FleetPin = {
@@ -62,10 +63,7 @@ function footprint() {
 
 // Within one map context, share running gear and body geometry. The paint
 // holds both sign and number and is released when its last bus disappears.
-export function busLayer(
-  fleet: ReadonlyMap<string, FleetPin>,
-  dark: boolean,
-): CustomLayerInterface {
+export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
   const scene = new Scene(),
     camera = new Camera(),
     local = new Matrix4();
@@ -132,6 +130,7 @@ export function busLayer(
     sun,
   );
   let renderer: WebGLRenderer | undefined;
+  let ground: ReturnType<typeof terrainLayer> | undefined;
   let buildings: ReturnType<typeof landmarkLayer> | undefined;
   function remove(id: string) {
     const entry = models.get(id);
@@ -146,6 +145,8 @@ export function busLayer(
       releasePaint(entry.key);
   }
   function dispose() {
+    ground?.dispose();
+    ground = undefined;
     buildings?.dispose();
     buildings = undefined;
     for (const id of models.keys()) remove(id);
@@ -168,7 +169,60 @@ export function busLayer(
     renderer = undefined;
   }
   let map: GLMap;
-  return {
+  function project(matrix: ArrayLike<number>) {
+    // Multiply at double precision around a nearby origin before uploading
+    // to the GPU. Model +X east, +Y up, +Z south. Mercator +Z is up.
+    const origin = MercatorCoordinate.fromLngLat(map.getCenter());
+    const unit = origin.meterInMercatorCoordinateUnits();
+    local.set(
+      unit,
+      0,
+      0,
+      origin.x,
+      0,
+      0,
+      unit,
+      origin.y,
+      0,
+      unit,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+    );
+    camera.projectionMatrix.fromArray(matrix).multiply(local);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+
+    return { origin, unit };
+  }
+  const groundLayer: CustomLayerInterface = {
+    id: "rulive-ground",
+    type: "custom",
+    renderingMode: "3d",
+    onAdd(m) {
+      if (renderer) ground = terrainLayer(m, dark);
+    },
+    onRemove() {
+      ground?.dispose();
+      ground = undefined;
+    },
+    render(gl, options) {
+      if (!renderer || !ground || gl.isContextLost()) return;
+      try {
+        const { origin, unit } = project(
+          options.defaultProjectionData.mainMatrix,
+        );
+        ground.draw(renderer, camera, origin, unit, !!buildings?.ready());
+      } catch {
+        ground.dispose();
+        ground = undefined;
+        renderer.resetState();
+      }
+    },
+  };
+  const vehicles: CustomLayerInterface = {
     id: "bus-vehicles",
     type: "custom",
     renderingMode: "3d",
@@ -201,32 +255,9 @@ export function busLayer(
           buildings?.unload();
           return;
         }
-        // Multiply at double precision around a nearby origin before uploading
-        // to the GPU. Model +X east, +Y up, +Z south. Mercator +Z is up.
-        const origin = MercatorCoordinate.fromLngLat(map.getCenter());
-        const unit = origin.meterInMercatorCoordinateUnits();
-        local.set(
-          unit,
-          0,
-          0,
-          origin.x,
-          0,
-          0,
-          unit,
-          origin.y,
-          0,
-          unit,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
+        const { origin, unit } = project(
+          options.defaultProjectionData.mainMatrix,
         );
-        camera.projectionMatrix
-          .fromArray(options.defaultProjectionData.mainMatrix)
-          .multiply(local);
-        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         const canvas = map.getCanvas();
         let subject: Group | undefined;
         for (const [id, bus] of fleet) {
@@ -297,4 +328,5 @@ export function busLayer(
       }
     },
   };
+  return { groundLayer, vehicles };
 }

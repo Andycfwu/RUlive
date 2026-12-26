@@ -569,8 +569,11 @@ export default function MapView(props: Props) {
             map.getZoom() >= entryZoom &&
             map.getLayer("path") &&
             !map.getLayer("bus-vehicles")
-          )
-            map.addLayer(busLayer(fleet.current, dark));
+          ) {
+            const { vehicles, groundLayer } = busLayer(fleet.current, dark);
+            map.addLayer(vehicles);
+            map.addLayer(groundLayer, "building-relief");
+          }
         })
         .catch(() => {
           // A blocked graphics chunk must never take the existing pins down.
@@ -587,6 +590,7 @@ export default function MapView(props: Props) {
       cancelled = true;
       map.off("moveend", attach);
       map.off("style.load", attach);
+      if (map.getLayer("rulive-ground")) map.removeLayer("rulive-ground");
       if (map.getLayer("bus-vehicles")) map.removeLayer("bus-vehicles");
     };
   }, [map, showModels, dark, preview]);

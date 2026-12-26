@@ -1,10 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { terrainIndex } from "../app/terrain.ts";
 import { neighborhood } from "../app/landmarks.ts";
 import network from "../app/gtfs.json" with { type: "json" };
 
 const index = "/rulive/" + neighborhood + ".bin";
-const staged = existsSync("public" + index);
+const ground = "/rulive/" + terrainIndex + ".bin";
+const staged = existsSync("public" + index) && existsSync("public" + ground);
 const plaza = [-74.43865, 40.52512];
 const away = [-74.44994, 40.50126];
 const stamp = 1000;
@@ -98,6 +100,7 @@ async function open(
     await page.getByLabel("Exit bus view").tap();
     await expect(bus).not.toHaveAttribute("data-bus-model");
     await expect(canvas).not.toHaveAttribute("data-landmarks");
+    await expect(canvas).not.toHaveAttribute("data-terrain");
     await expect(page.locator("canvas")).toHaveCount(1);
     expect(errors).toEqual([]);
     expect(provider).toEqual([]);
@@ -141,12 +144,52 @@ test.describe("private Livingston assets", () => {
     await expect(canvas).toHaveAttribute("data-landmarks", "11");
     await expect(canvas).toHaveAttribute("data-facades", /417[78]/);
     expect(files[0]).toBe(index);
-    expect(files.length).toBeLessThanOrEqual(4);
+    await expect(canvas).toHaveAttribute("data-terrain", /^[1-9]/);
+    expect(files.length).toBeLessThanOrEqual(15);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
     await expect(bus).toHaveAttribute("data-bus-model", "All Campus");
     await expect(canvas).toHaveAttribute("data-facades", /417[78]/);
     await close();
+  });
+  test("ground index failure preserves the route, buildings and selected bus", async ({
+    page,
+  }) => {
+    const { files, canvas, bus, close } = await open(page, {
+      intercept: (r, path) =>
+        path === ground
+          ? r.fulfill({ status: 200, body: "mismatched index" })
+          : r.continue(),
+    });
+    await expect.poll(() => files.includes(ground)).toBe(true);
+    await expect(canvas).toHaveAttribute("data-facades", /4177/);
+    await page.waitForTimeout(450);
+    await expect(canvas).not.toHaveAttribute("data-terrain");
+    await expect(bus).toHaveAttribute("data-bus-model", "LX");
+    expect(files.filter((f) => f === ground)).toHaveLength(1);
+    await close();
+  });
+  test("a late elevation grid cannot restore a released terrain layer", async ({
+    page,
+  }) => {
+    let release;
+    const pending = new Promise((r) => {
+      release = r;
+    });
+    const { files, canvas, close } = await open(page, {
+      intercept: async (r, path) => {
+        if (path === ground) await pending;
+        return r.continue();
+      },
+    });
+    try {
+      await expect.poll(() => files.includes(ground)).toBe(true);
+      await close();
+    } finally {
+      release();
+    }
+    await page.waitForTimeout(350);
+    await expect(canvas).not.toHaveAttribute("data-terrain");
   });
   test("occlusion at the Business School keeps the bus visible beneath the span", async ({
     page,

@@ -41,3 +41,18 @@ test("an incorrect terrain digest or mismatched cell is rejected before upload",
   header.setUint32(8, 4, true);
   await assert.rejects(decodeCell(data, cell), /digest/);
 });
+
+test("a tile seam keeps both neighbors and respects the working set limit", async () => {
+  const { nearbyTiles } = await import("../app/terrain.ts");
+  const cells = Array.from({ length: 13 }, (_, i) => ({
+    hash: String(i),
+    x: i * 112,
+    z: 0,
+  }));
+  const nearby = (x, n) =>
+    nearbyTiles(cells, x, 0, 145, new Set(["0"]), n).map((c) => c.hash);
+  assert.deepEqual(nearby(56, 2), ["0", "1"]);
+  assert.deepEqual(nearby(298, 1), ["3"]);
+  assert.equal(nearby(900, 2).length, 2);
+  assert.deepEqual(nearby(-400, 9), []);
+});
