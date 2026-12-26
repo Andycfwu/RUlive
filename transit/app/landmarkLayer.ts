@@ -28,6 +28,7 @@ import {
   type Bounds,
   type CampusPart,
 } from "./landmarks";
+import { groundWeight, type SurfaceFrame } from "./terrain";
 import { replaceRelief } from "./landmarkRelief";
 
 const base = MercatorCoordinate.fromLngLat(anchor);
@@ -47,6 +48,8 @@ function mesh(part: CampusPart, material: MeshLambertMaterial) {
 }
 type Site = {
   id: number;
+  grade: number;
+  blend: { value: number };
   detail?: string;
   low: ReturnType<typeof mesh>;
   high?: ReturnType<typeof mesh>;
@@ -231,7 +234,16 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
       // Keep the rest of an overpass or long facade visible. Only the
       // occluding material blends near the bus in screen space. It still
       // writes depth, so the far side of the building cannot bleed through.
+      const blend = { value: 0 };
       low.material.onBeforeCompile = (shader) => {
+        shader.uniforms.groundBlend = blend;
+        shader.vertexShader =
+          "uniform float groundBlend;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+           transformed.y=mix(max(position.y,2.0),position.y,groundBlend);`,
+          );
         shader.uniforms.busReveal = { value: reveal };
         shader.fragmentShader =
           "uniform vec3 busReveal;\n" +
@@ -257,6 +269,8 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
       group.add(low);
       sites.push({
         id: part.id,
+        grade: part.baseMM / 1000,
+        blend,
         low,
         bounds,
         detail: part.detail,
@@ -308,6 +322,7 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
     origin: MercatorCoordinate,
     unit: number,
     bus?: Group,
+    frame?: SurfaceFrame,
   ) {
     const zoom = map.getZoom();
     if (zoom < entryZoom || !nearLivingston(map.getCenter())) {
@@ -324,7 +339,7 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
     group.position.set((-x * meter) / unit, 0, (-z * meter) / unit);
     group.scale.setScalar(meter / unit);
     group.scale.y *= Math.min(1, Math.max(0.015, (zoom - entryZoom) / 0.65));
-    group.updateMatrixWorld(true);
+
     const budget = slots(now);
     const heading =
       bus && bus.position.length() < 45 ? -bus.rotation.y : undefined;
@@ -357,6 +372,23 @@ export function landmarkLayer(map: GLMap, scene: Scene, dark: boolean) {
         const site = sites.find((s) => s.id === id)!;
         if (!site.high) request(site);
       }
+    // Keep each building rigid. Restore its original grade and below-grade
+    // walls, including both detail levels and the independently authored bridge.
+    for (const site of sites) {
+      const b = site.bounds;
+      const weight = frame
+        ? groundWeight(
+            frame,
+            Math.max(b.left, Math.min(b.right, x)),
+            Math.max(b.top, Math.min(b.bottom, z)),
+          )
+        : 0;
+      const height = weight * (site.grade - (frame?.level ?? 0));
+      site.blend.value = weight;
+      site.low.position.y = height;
+      if (site.high) site.high.position.y = height;
+    }
+    group.updateMatrixWorld(true);
     // A tall, narrow viewport intersects the very large bounding spheres of
     // adjacent blocks. Use the actual boxes before submitting their indices.
     frustum.setFromProjectionMatrix(camera.projectionMatrix);

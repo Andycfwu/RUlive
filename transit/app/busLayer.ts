@@ -22,6 +22,7 @@ import type { Variant } from "./fleet";
 import { coach, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
 import { landmarkLayer } from "./landmarkLayer";
+import { groundWeight, roadSupport } from "./terrain";
 import { terrainLayer } from "./terrainLayer";
 import { entryZoom } from "./landmarks";
 
@@ -111,6 +112,8 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
     const contact = shadow.clone();
     contact.scale.set(3.5, model.userData.length + 1.13, 1);
     model.add(contact);
+    model.userData.frontAxle = -model.getObjectByName("FrontRight")!.position.z;
+    model.userData.rearAxle = model.getObjectByName("RearRight")!.position.z;
     return model;
   }
   function releasePaint(key: string) {
@@ -135,6 +138,7 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
   function remove(id: string) {
     const entry = models.get(id);
     if (!entry) return;
+    delete entry.pin.dataset.support;
     delete entry.pin.dataset.busModel;
     delete entry.pin.dataset.busVariant;
     delete entry.pin.dataset.busNumber;
@@ -259,6 +263,7 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
           options.defaultProjectionData.mainMatrix,
         );
         const canvas = map.getCanvas();
+        const frame = ground?.frame();
         let subject: Group | undefined;
         for (const [id, bus] of fleet) {
           const { marker, motion, frameTime, modelEligible } = bus;
@@ -302,7 +307,33 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
             (at.y - origin.y) / unit,
           );
           model.scale.setScalar(scale);
-          model.rotation.y = -pose.bearing;
+          let pitch = 0,
+            roll = 0,
+            mode = "flat";
+          if (frame) {
+            const x = frame.x + model.position.x / frame.scale;
+            const z = frame.z + model.position.z / frame.scale;
+            const weight = groundWeight(frame, x, z);
+            const contact =
+              weight > 0 &&
+              roadSupport(
+                frame.terrain.road,
+                x,
+                z,
+                pose.bearing,
+                model.userData.frontAxle,
+                model.userData.rearAxle,
+              );
+            if (contact) {
+              mode = contact.both ? "axles" : "pavement";
+              model.position.y =
+                (contact.height - frame.level) * frame.scale * weight;
+              pitch = contact.pitch * weight;
+              roll = contact.roll * weight;
+            }
+          }
+          if (pin.dataset.support !== mode) pin.dataset.support = mode;
+          model.rotation.set(pitch, -pose.bearing, roll, "YXZ");
           for (const wheel of model.children) {
             if (wheel.name.startsWith("Front") || wheel.name.startsWith("Rear"))
               wheel.rotation.x = -pose.meters / 0.502;
@@ -312,7 +343,13 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
             pin.style.setProperty("--bus-lift", lift + "px");
         }
         try {
-          const campus = buildings?.update(camera, origin, unit, subject);
+          const campus = buildings?.update(
+            camera,
+            origin,
+            unit,
+            subject,
+            frame,
+          );
           if (!models.size && !campus) return;
           renderer.resetState();
           renderer.render(scene, camera);

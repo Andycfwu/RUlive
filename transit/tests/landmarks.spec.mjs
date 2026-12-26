@@ -145,10 +145,12 @@ test.describe("private Livingston assets", () => {
     await expect(canvas).toHaveAttribute("data-facades", /417[78]/);
     expect(files[0]).toBe(index);
     await expect(canvas).toHaveAttribute("data-terrain", /^[1-9]/);
+    await expect(bus).toHaveAttribute("data-support", "axles");
     expect(files.length).toBeLessThanOrEqual(15);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
     await expect(bus).toHaveAttribute("data-bus-model", "All Campus");
+    await expect(bus).toHaveAttribute("data-support", "axles");
     await expect(canvas).toHaveAttribute("data-facades", /417[78]/);
     await close();
   });
@@ -199,6 +201,10 @@ test.describe("private Livingston assets", () => {
     });
     await expect(canvas).toHaveAttribute("data-facades", /4181/);
     await expect(canvas).toHaveAttribute("data-faded", /4181/);
+    await expect(page.getByLabel("LX bus 2742")).toHaveAttribute(
+      "data-support",
+      "axles",
+    );
     await close();
   });
   for (const saveData of [true, false])

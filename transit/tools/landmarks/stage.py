@@ -47,9 +47,9 @@ def project(xyz, grade):
         math.asinh(math.tan(math.radians(ANCHOR[1])))
         - np.arcsinh(np.tan(np.radians(lat)))
     ) * SCALE
-    # The transit basemap is flat. Collapse only the subterranean skirt,
-    # using the same search-register grade for both tiers of each building.
-    return np.column_stack((x, np.maximum(0.02, xyz[:, 1] - grade), z))
+    # Preserve below-grade skirts. The shader trims them only when the
+    # surface is unavailable. Both tiers share their original vertical datum.
+    return np.column_stack((x, xyz[:, 1] - grade, z))
 
 
 def geometry(data):
@@ -107,6 +107,7 @@ def pack(number, data, grade, detail=None):
     require(np.abs(cm).max() < 32768, "Model exceeds local centimetre range")
     info = {
         "id": number,
+        "baseMM": round(grade * 1000),
         "x": int(center[0]),
         "z": int(center[2]),
         "vertices": len(points),

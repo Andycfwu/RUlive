@@ -140,3 +140,79 @@ export function nearbyTiles(
     .slice(0, limit)
     .map((e) => e.cell);
 }
+
+export type SurfaceFrame = {
+  x: number;
+  z: number;
+  level: number;
+  radius: number;
+  strength: number;
+  scale: number;
+  terrain: Terrain;
+  loaded: (x: number, z: number) => boolean;
+};
+
+// Match the feathering in the ground shader. A missing cell never raises
+// a vehicle above the flat map. The same rule applies to detached cameras.
+export function groundWeight(frame: SurfaceFrame, x: number, z: number) {
+  if (!frame.loaded(x, z)) return 0;
+  const d = Math.hypot(x - frame.x, z - frame.z) / frame.radius;
+  const u = Math.max(0, Math.min(1, (d - 0.62) / 0.38));
+  return frame.strength * (1 - u * u * (3 - 2 * u));
+}
+
+function axle(
+  road: Grid,
+  x: number,
+  z: number,
+  sin: number,
+  cos: number,
+  distance: number,
+) {
+  const a = x + sin * distance,
+    b = z - cos * distance;
+  const left = heightAt(road, a - cos * 1.077, b - sin * 1.077);
+  const right = heightAt(road, a + cos * 1.077, b + sin * 1.077);
+  const middle = heightAt(road, a, b);
+  if (
+    left !== undefined &&
+    right !== undefined &&
+    Math.abs(right - left) < 0.18
+  ) {
+    return { height: (right + left) / 2, cross: (right - left) / 2.154 };
+  }
+  if (middle !== undefined) return { height: middle, cross: 0 };
+}
+
+// Front faces -Z. Derive pitch from axle heights using each body's actual
+// wheel offsets, so a short shuttle need not straddle the same grade break.
+export function roadSupport(
+  road: Grid,
+  x: number,
+  z: number,
+  bearing: number,
+  front: number,
+  rear: number,
+) {
+  const sin = Math.sin(bearing),
+    cos = Math.cos(bearing);
+  const a = axle(road, x, z, sin, cos, front),
+    b = axle(road, x, z, sin, cos, -rear);
+  const center = heightAt(road, x, z);
+  if (a && b && front > 0 && rear > 0) {
+    const slope = (a.height - b.height) / (front + rear);
+    const height = b.height + slope * rear;
+    if (
+      Math.abs(slope) <= 0.13 &&
+      (center === undefined || Math.abs(center - height) <= 0.2)
+    )
+      return {
+        height,
+        pitch: Math.atan(slope),
+        roll: Math.atan((a.cross + b.cross) / 2),
+        both: true,
+      };
+  }
+  if (center === undefined) return;
+  return { height: center, pitch: 0, roll: 0, both: false };
+}

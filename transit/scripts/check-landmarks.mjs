@@ -72,7 +72,7 @@ function bounds(part) {
     const east = x + positions[i] / 100,
       south = z + positions[i + 2] / 100;
     assert(east >= -260 && east <= 335 && south >= -85 && south <= 515);
-    assert(positions[i + 1] > 0 && positions[i + 1] < 3600);
+    assert(positions[i + 1] >= -600 && positions[i + 1] < 3600);
     b.left = Math.min(b.left, east);
     b.right = Math.max(b.right, east);
     b.top = Math.min(b.top, south);
@@ -93,6 +93,8 @@ for (const part of parts) {
   }
   const [high] = await load(part.detail);
   assert.equal(high.id, part.id);
+  assert.equal(high.baseMM, part.baseMM);
+  assert(Math.abs(high.baseMM) < 3000);
   assert.equal(high.detail, undefined);
   assert(high.indices.length > part.indices.length);
   assert(overlapsBuilding(bounds(high), low), "Misaligned levels " + part.id);

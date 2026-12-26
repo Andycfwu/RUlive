@@ -1,7 +1,7 @@
 // RuLive 14.5, 00c81be50019. Only the private release has the matching
 // content-addressed map assets. Never put the source campus in the app bundle.
 export const neighborhood =
-  "61825bb4a9d8cb4cf8e96b50b0cfb99d9b258f7179756fd8ceed40f20c61e7b2";
+  "be55b267b976eaac65ab17fd82434440654316931949a72eae7d7e043bc62ee0";
 export const anchor: [number, number] = [-74.43821356277195, 40.52538505441245];
 const digest = /^[a-f0-9]{64}$/;
 export const entryZoom = 16.5;
@@ -21,6 +21,7 @@ export type CampusPart = {
   id: number;
   x: number;
   z: number;
+  baseMM: number;
   detail?: string;
   positions: Int16Array;
   colors: Uint8Array;
@@ -55,27 +56,38 @@ export async function decodeLandmarks(
   )
     throw Error("Bad landmark count");
   let offset = 4 + length;
-  const parts = header.map(({ id, x, z, vertices, indices, detail }) => {
-    if (
-      ![id, x, z, vertices, indices].every(Number.isSafeInteger) ||
-      vertices <= 0 ||
-      indices <= 0 ||
-      indices % 3 ||
-      (detail !== undefined && !digest.test(detail))
-    )
-      throw Error("Invalid landmark");
-    const positions = new Int16Array(buffer, offset, vertices * 3);
-    const colors = new Uint8Array(
-      buffer,
-      offset + positions.byteLength,
-      vertices * 3,
-    );
-    offset = (offset + positions.byteLength + colors.byteLength + 3) & ~3;
-    const Index = vertices <= 65535 ? Uint16Array : Uint32Array;
-    const triangles = new Index(buffer, offset, indices);
-    offset = (offset + triangles.byteLength + 3) & ~3;
-    return { id, x, z, detail, positions, colors, indices: triangles };
-  });
+  const parts = header.map(
+    ({ id, x, z, baseMM, vertices, indices, detail }) => {
+      if (
+        ![id, x, z, baseMM, vertices, indices].every(Number.isSafeInteger) ||
+        vertices <= 0 ||
+        indices <= 0 ||
+        indices % 3 ||
+        (detail !== undefined && !digest.test(detail))
+      )
+        throw Error("Invalid landmark");
+      const positions = new Int16Array(buffer, offset, vertices * 3);
+      const colors = new Uint8Array(
+        buffer,
+        offset + positions.byteLength,
+        vertices * 3,
+      );
+      offset = (offset + positions.byteLength + colors.byteLength + 3) & ~3;
+      const Index = vertices <= 65535 ? Uint16Array : Uint32Array;
+      const triangles = new Index(buffer, offset, indices);
+      offset = (offset + triangles.byteLength + 3) & ~3;
+      return {
+        id,
+        x,
+        z,
+        baseMM,
+        detail,
+        positions,
+        colors,
+        indices: triangles,
+      };
+    },
+  );
   if (offset !== buffer.byteLength) throw Error("Invalid landmark size");
   return parts;
 }

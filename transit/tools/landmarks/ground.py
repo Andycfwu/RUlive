@@ -46,10 +46,7 @@ def triangles(data):
             )
             idx = array(part["indices"], 1).reshape(-1, 3)
             require(np.isfinite(xyz).all() and idx.max() < len(xyz), "Invalid ground")
-            # Staging buildings against the flat map normally removes their
-            # base height. Here only use that projection for the horizontal axes.
             points = project(xyz, 0)
-            points[:, 1] = xyz[:, 1]
             material = doc["materials"][part["material"]]["name"]
             yield mesh["name"], material, points[idx]
 

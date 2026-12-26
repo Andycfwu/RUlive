@@ -18,6 +18,8 @@ import {
   heightAt,
   nearbyTiles,
   terrainIndex,
+  tileSize,
+  type SurfaceFrame,
   type Cell,
   type Terrain,
 } from "./terrain";
@@ -107,6 +109,17 @@ export function terrainLayer(map: GLMap, dark: boolean) {
   const active = new Map<string, ReturnType<typeof groundMesh>>();
   const pending = new Map<string, AbortController>();
   const retry = new Map<string, number>();
+  let frame: SurfaceFrame | undefined;
+  function loaded(x: number, z: number) {
+    for (const obj of active.values()) {
+      if (
+        Math.abs(obj.userData.x - x) <= tileSize / 2 &&
+        Math.abs(obj.userData.z - z) <= tileSize / 2
+      )
+        return true;
+    }
+    return false;
+  }
   let data: Terrain | undefined;
   const nav = navigator as Navigator & {
     deviceMemory?: number;
@@ -153,6 +166,8 @@ export function terrainLayer(map: GLMap, dark: boolean) {
           const decoded = await decodeCell(raw, cell);
           if (ctrl.signal.aborted) return;
           const mesh = groundMesh(cell, decoded, material);
+          mesh.userData.x = cell!.x;
+          mesh.userData.z = cell!.z;
           active.set(key, mesh);
           scene.add(mesh);
           start ||= performance.now();
@@ -178,6 +193,7 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     unit: number,
     ready: boolean,
   ) {
+    frame = undefined;
     const zoom = map.getZoom();
     if (
       !ready ||
@@ -228,6 +244,7 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     material.uniforms.strength.value = strength;
     const scale = meter / unit;
     const level = heightAt(data.road, x, z) ?? heightAt(data.grade, x, z) ?? 0;
+    frame = { x, z, level, radius, strength, scale, terrain: data, loaded };
     scene.scale.set(scale, scale * strength, scale);
     scene.position.set(-x * scale, -level * scale * strength, -z * scale);
     renderer.resetState();
@@ -235,6 +252,7 @@ export function terrainLayer(map: GLMap, dark: boolean) {
   }
   return {
     draw,
+    frame: () => frame,
     unload,
     dispose() {
       unload();

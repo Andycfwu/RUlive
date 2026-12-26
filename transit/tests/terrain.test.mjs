@@ -56,3 +56,47 @@ test("a tile seam keeps both neighbors and respects the working set limit", asyn
   assert.equal(nearby(900, 2).length, 2);
   assert.deepEqual(nearby(-400, 9), []);
 });
+
+test("each axle follows a graded road, including crossfall and reversed travel", async () => {
+  const { roadSupport } = await import("../app/terrain.ts");
+  const road = {
+    step: 1,
+    size: 25,
+    x: -12,
+    z: -12,
+    samples: Int16Array.from(
+      { length: 625 },
+      (_, i) => 140 + ((i % 25) - 12) * 2 - (Math.floor(i / 25) - 12) * 5,
+    ),
+  };
+  for (const [front, rear] of [
+    [3.73, 3.25],
+    [2.605, 2.175],
+  ]) {
+    for (const [bearing, pitch, roll] of [
+      [0, 0.05, 0.02],
+      [Math.PI / 2, 0.02, -0.05],
+      [Math.PI, -0.05, -0.02],
+    ]) {
+      const r = roadSupport(road, 0, 0, bearing, front, rear);
+      assert.equal(r.both, true);
+      assert(Math.abs(r.height - 1.4) < 1e-5);
+      assert(Math.abs(Math.tan(r.pitch) - pitch) < 1e-5);
+      assert(Math.abs(Math.tan(r.roll) - roll) < 1e-5);
+    }
+  }
+  // A possible second deck must not tip the body towards it.
+  road.samples.fill(690, 0, 250);
+  assert.equal(roadSupport(road, 0, 0, 0, 3.5, 3).both, false);
+  road.samples.fill(-32768);
+  assert.equal(roadSupport(road, 0, 0, 0, 3.5, 3), undefined);
+});
+
+test("incomplete coverage and the edge of a tile set return to the flat map", async () => {
+  const { groundWeight } = await import("../app/terrain.ts");
+  const f = { x: 2, z: 16, radius: 100, strength: 1, loaded: (x) => x < 5 };
+  assert.equal(groundWeight(f, 2, 16), 1);
+  assert.equal(groundWeight(f, 6, 16), 0);
+  assert.equal(groundWeight(f, 2, 116), 0);
+  assert(Math.abs(groundWeight(f, 2, 97) - 0.5) < 1e-8);
+});
