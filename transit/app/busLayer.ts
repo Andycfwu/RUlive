@@ -22,7 +22,7 @@ import type { Variant } from "./fleet";
 import { coach, fleetPaint } from "../tools/axess/model.mjs";
 import { roadPose, type Motion } from "./motion";
 import { landmarkLayer } from "./landmarkLayer";
-import { groundWeight, roadSupport } from "./terrain";
+import { seatVehicle } from "./terrain";
 import { terrainLayer } from "./terrainLayer";
 import { entryZoom } from "./landmarks";
 
@@ -336,23 +336,19 @@ export function busLayer(fleet: ReadonlyMap<string, FleetPin>, dark: boolean) {
           if (frame) {
             const x = frame.x + model.position.x / frame.scale;
             const z = frame.z + model.position.z / frame.scale;
-            const weight = groundWeight(frame, x, z);
-            const contact =
-              weight > 0 &&
-              roadSupport(
-                frame.terrain.road,
-                x,
-                z,
-                pose.bearing,
-                model.userData.frontAxle,
-                model.userData.rearAxle,
-              );
+            const contact = seatVehicle(
+              frame,
+              x,
+              z,
+              pose.bearing,
+              model.userData.frontAxle,
+              model.userData.rearAxle,
+            );
             if (contact) {
-              mode = contact.both ? "axles" : "pavement";
-              model.position.y =
-                (contact.height - frame.level) * frame.scale * weight;
-              pitch = contact.pitch * weight;
-              roll = contact.roll * weight;
+              mode = contact.mode;
+              model.position.y = contact.height;
+              pitch = contact.pitch;
+              roll = contact.roll;
             }
           }
           model.getObjectByName("road-contact")!.visible =

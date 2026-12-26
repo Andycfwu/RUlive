@@ -125,3 +125,36 @@ test("the northern and southern coverage edges blend into the standard basemap",
   assert.equal(edgeWeight(350, 600), 0);
   assert.equal(edgeWeight(325, 522), 0.5);
 });
+
+test("a detached view keeps level wheels on covered ground in a pavement gap", async () => {
+  const { seatVehicle } = await import("../app/terrain.ts");
+  const grid = { x: -4, z: -4, size: 9, step: 1 };
+  const frame = {
+    x: 0,
+    z: 0,
+    scale: 1,
+    strength: 1,
+    radius: 100,
+    level: 0.5,
+    terrain: {
+      grade: { ...grid, samples: new Int16Array(81).fill(170) },
+      road: { ...grid, samples: new Int16Array(81).fill(-32768) },
+    },
+    loaded: () => 1,
+  };
+  const seat = () => seatVehicle(frame, 1, 0, 0, 3, 3);
+  assert.deepEqual(seat(), { height: 1.2, mode: "ground", pitch: 0, roll: 0 });
+  frame.terrain.road.samples[41] = 125;
+  assert.deepEqual(seat(), {
+    height: 0.75,
+    mode: "pavement",
+    pitch: 0,
+    roll: 0,
+  });
+  frame.terrain.road.samples.fill(125);
+  assert.deepEqual(seat(), { height: 0.75, mode: "axles", pitch: 0, roll: 0 });
+  frame.loaded = () => 0.5;
+  assert.equal(seat().height, 0.375);
+  frame.loaded = () => 0;
+  assert.equal(seat(), undefined);
+});

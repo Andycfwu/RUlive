@@ -50,29 +50,40 @@ Three.js loads on selection or a manual close zoom. Nearby models share the MapL
 
 For local performance checks, point `TEST_URL` at a loopback production build. Run `npm run bench:mobile` for cold opening and isolation, then `node scripts/bench-bus.mjs` for the moving view. Both use synthetic feed data and blank base tiles. The latter samples browser animation callbacks, recorded gaps, model readiness, WebGL output changes and a single shared canvas. It includes Chromium with a 4× CPU slowdown and a WebKit viewport. These timings do not measure a physical iPhone, GPU throughput, mobile data or sustained thermal behavior.
 
-## Livingston buildings (3D.7I)
+## Livingston buildings and terrain (3D.7J)
 
 Tap any matched bus near Livingston Plaza, or zoom into Livingston by hand. The existing map loads the RuLive neighborhood from zoom 16.5. Following a bus in this area starts a little wider to include the street and facades. Pinch for a closer look. If the Business School or another building blocks the selected bus, a small area of that building fades. The normal overview, arrival board and location controls are unchanged. The independent `/lx-test` ride is always simulated.
 
-The private catalog uses the 14.5 viewer build `00c81be50019`. It covers Apartments A, B and C, the Student Center, Dining Commons, Beck Hall, Tillett Hall, Carr Library, Lucy Stone Hall and Rutgers Business School. The pedestrian bridge is a separate mesh. The authored lightweight variants preserve exterior form and colors with simpler surface details. The ordinary basemap fills the remaining area.
+### What the close view shows
+
+The private catalog covers Livingston Apartments A, B and C, the Student Center, Dining Commons, Beck Hall, Tillett Hall, Carr Library, Lucy Stone Hall and Rutgers Business School, plus the pedestrian bridge. The compact exteriors keep the authored shapes and colors. The ground comes from the eleven verified RuLive walk meshes in viewer 17.5. It includes the street surfaces, markings, crossings, curbs, walks, plazas and planting, including the revised Student Center area. The release check compares every 14.5 landmark source hash with the matching 17.5 asset before combining them.
+
+At zoom 17.35 the close view starts to blend in the terrain. The effect tapers near the edge of the Livingston pilot and the regular map takes over toward the Quads and elsewhere. Terrain changes the display only. It cannot determine accessibility or walking directions. TripShot, route matching, ETA calculations, the walking graph and the 15-second ingestion interval are unchanged.
+
+- **Road contact.** Each vehicle samples both sides of its own front and rear axles on a 1 m pavement grid. Steep, inconsistent or missing samples fall back to level wheels on the center pavement, then to a 2 m ground sample where covered. Missing cells leave the original flat map active. All of these are model elevations. GPS coordinates remain unchanged.
+- **Grounding and light.** Both building detail levels use the same registered elevation and retain their below-grade walls on terrain. A single shared shadow texture follows the surface, with a separate moving contact shadow for the selected bus. The lights are illustrative and do not track solar time.
+- **Camera.** The bus and buildings share a local vertical origin. Its grade is smoothed over 150 ms with a 16 cm limit. Large camera jumps reset it. The existing follow, detach and recenter gestures and reduced motion preference still work.
+- **Mobile limits.** Visible 112 m cells load first with a small margin for turning. Data Saver keeps only the compact neighborhood. Otherwise the limits are two concurrent ground requests and two building requests, up to ten ground cells and three detailed buildings. Compact devices keep at most six cells and a 512 px shadow texture. Slow frames reduce building detail. A phone in bus view caps the map raster at 2×, or 1.75× at 375 CSS pixels or narrower. Sustained slow rendering can lower that cap once to 1.5× until exit. HTML controls and the route overview keep their native resolution. All rendering shares the existing MapLibre canvas. Leaving the area aborts requests and disposes GPU resources.
 
 ### Staging and verification
 
-Use Python 3.11 with NumPy 1.26.4 and pyproj 3.7.2. Run the following from `transit` with `RULIVE_ROOT` pointing to the read-only source checkout. Use an isolated private preview.
+Use Python 3.11 with NumPy 1.26.4, Shapely 2.2.0 and pyproj 3.7.2. From `transit` point `RULIVE_ROOT` at the read-only source checkout. The historical viewer releases must be present. Keep this preview private.
 
 ```sh
 python -B tools/landmarks/stage.py "$RULIVE_ROOT"
+python -B tools/landmarks/tiles.py "$RULIVE_ROOT"
+python -B tools/landmarks/ground.py "$RULIVE_ROOT" --check-grid
 node --experimental-strip-types scripts/check-landmarks.mjs
 npm run check
 npm test
 npm run build
 ```
 
-The stager verifies the master receipt, manifest, registered elevations, distance meshes and landmark source hashes. The source grid is EPSG 6526. It converts grid east, height and negative north into Mercator offsets in metres at a local anchor before rounding to centimetres. Both levels of a building use the same reference grade. Below-grade skirts stop at the flat street plane. These are display meshes only. They confer no walking, collision, roadway height or accessibility information.
+The import verifies the release receipts, manifests, EPSG 6526 grid, source meshes and local control points. It reprojects to Mercator offsets at the Livingston anchor, preserving heights relative to 35 m NAVD88. The ground audit checks the Plaza, Student Center, Quads coverage boundary and Business School underpass. On the reviewed LX pattern, 1,394 of 1,451 one-metre samples in the audit rectangle intersected road triangles. Of those, 1,393 also had a packed road sample. The 95th percentile absolute height difference from the source triangles was 4.5 mm. Shape coverage does not measure real-world GPS accuracy or replace a field survey.
 
-The compact pack contains the distant meshes and hashes for the close views. The renderer uses one MapLibre canvas, checks each download, prioritizes the nearest and approaching blocks, allows at most two concurrent requests and keeps up to three detailed buildings. Data Saver retains the neighborhood. Low hardware limits and repeated slow frames lower the detail budget. Leaving coverage aborts requests and disposes meshes and shadows. Missing assets leave the regular map or the lower tier available. No building loader runs on the transit server or changes feed polling.
+The pack contains one compact neighborhood, ten detailed facades, one height index and 43 ground cells. Only the 55 content-addressed files are packaged. Keep the generated files and all receipts off GitHub. Every download is checked against its SHA-256 before decoding. Missing or mismatched files drop the affected detail and leave the route and controls available.
 
-Run Playwright against the loopback production server with `TEST_URL` set. The private asset tests require the staged files. `BASEMAP=openfreemap node --experimental-strip-types scripts/bench-bus.mjs` uses real basemap tiles with synthetic positions. The Apartment A draw count measures indexed submissions during motion, separate from animation callback rates. For the private release, see [serving and phone checks](deploy/iphone.md#private-livingston-buildings-3d7i).
+Run Playwright against the loopback production server with `TEST_URL` set. Stage the private catalog first to enable the asset tests. `BASEMAP=openfreemap node --experimental-strip-types scripts/bench-bus.mjs` follows simulated Plaza reports over real map tiles. It checks WebGL submissions for Apartment A and terrain, time until two-axle support, peak tile count and motion. The reported gzip total sums unique requested ground files. Animation callbacks are separate from GPU submissions and physical phone frame rates. For release steps see [private hosting and phone checks](deploy/iphone.md#private-livingston-buildings-and-terrain-3d7j).
 
 ## Marker motion
 

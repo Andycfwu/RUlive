@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { terrainIndex } from "../app/terrain.ts";
 import { neighborhood } from "../app/landmarks.ts";
 import network from "../app/gtfs.json" with { type: "json" };
@@ -135,6 +135,21 @@ test("away from Livingston no campus models are requested", async ({
 
 test.describe("private Livingston assets", () => {
   test.skip(!staged, "Stage the reviewed private catalog first");
+  test.describe("compact phone", () => {
+    test.use({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
+    test("keeps axle support within six cells and restores the overview resolution", async ({
+      page,
+    }) => {
+      const { canvas, bus, close } = await open(page);
+      const ratio = () => canvas.evaluate((el) => el.width / el.clientWidth);
+      await expect(bus).toHaveAttribute("data-support", "axles");
+      await expect(canvas).toHaveAttribute("data-terrain", /^[1-6]$/);
+      expect([1.5, 1.75]).toContain(await ratio());
+      await close();
+      await expect.poll(ratio).toBeCloseTo(2, 1);
+    });
+  });
+
   test("All Campus at the Plaza loads on demand, survives theme change and releases on exit", async ({
     page,
   }) => {
@@ -171,6 +186,29 @@ test.describe("private Livingston assets", () => {
     expect(files.filter((f) => f === ground)).toHaveLength(1);
     await close();
   });
+  test("a damaged Plaza tile drops only that cell and never invents road support", async ({
+    page,
+  }) => {
+    const raw = readFileSync("public" + ground);
+    const manifest = JSON.parse(
+      raw.toString("utf8", 8, 8 + raw.readUInt32LE(4)),
+    );
+    const hash = manifest.tiles.find(([x, z]) => !x && !z)[2];
+    const tile = "/rulive/" + hash + ".bin";
+    const { files, canvas, bus, close } = await open(page, {
+      intercept: (r, path) =>
+        path === tile
+          ? r.fulfill({ status: 200, body: "wrong cell" })
+          : r.continue(),
+    });
+    await expect.poll(() => files.includes(tile)).toBe(true);
+    await expect(canvas).toHaveAttribute("data-terrain", /^[1-9]/);
+    await expect(bus).toHaveAttribute("data-support", "flat");
+    await expect(canvas).toHaveAttribute("data-facades", /4177/);
+    expect(files.filter((path) => path === tile)).toHaveLength(1);
+    await close();
+  });
+
   test("a late elevation grid cannot restore a released terrain layer", async ({
     page,
   }) => {

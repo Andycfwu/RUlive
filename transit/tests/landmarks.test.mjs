@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
   anchor,
+  cameraResolution,
   decodeLandmarks,
   detailBudget,
   detailOrder,
@@ -172,4 +173,26 @@ test("refuse path injection, oversized, incomplete or modified map packs", async
     decodeLandmarks(new ArrayBuffer(1_500_001), hash(body)),
     /pack/,
   );
+});
+
+test("the orbit camera lowers raster cost once for sustained pressure, never for idle gaps", () => {
+  const phone = cameraResolution(375, 3);
+  assert.equal(phone.initial, 1.75);
+  let t = 0;
+  for (let i = 0; i < 50; i++) assert.equal(phone.sample((t += 1000)), 1.75);
+  for (let i = 0; i < 19; i++) assert.equal(phone.sample((t += 16)), 1.75);
+  assert.equal(phone.sample((t += 130)), 1.75);
+  for (let i = 0; i < 19; i++) assert.equal(phone.sample((t += 44)), 1.75);
+  assert.equal(phone.sample((t += 44)), 1.5);
+  for (let i = 0; i < 60; i++) assert.equal(phone.sample((t += 16)), 1.5);
+  for (const [width, native, expected] of [
+    [390, 3, 2],
+    [320, 1, 1],
+    [860, 2, 2],
+  ]) {
+    const camera = cameraResolution(width, native);
+    assert.equal(camera.initial, expected);
+    for (let i = 0; i < 30; i++) camera.sample(i * 50);
+    assert.equal(camera.sample(1501), width === 390 ? 1.5 : expected);
+  }
 });

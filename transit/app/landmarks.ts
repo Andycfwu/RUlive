@@ -185,3 +185,33 @@ export function detailBudget(
     return limit;
   };
 }
+
+// Use render times instead of a hardware guess. Ignore background pauses,
+// idle maps and one-off stalls. At most one resize during an inspection,
+// so the camera cannot oscillate between two resolutions.
+export function cameraResolution(shortSide: number, native: number) {
+  const initial = Math.min(
+    native,
+    shortSide <= 375 ? 1.75 : shortSide <= 500 ? 2 : native,
+  );
+  let previous: number | undefined,
+    count = 0,
+    elapsed = 0,
+    ratio = initial;
+  function sample(now: number) {
+    const dt = previous === undefined ? 0 : now - previous;
+    previous = now;
+    if (dt <= 0 || dt >= 150) {
+      count = elapsed = 0;
+    } else {
+      elapsed += Math.min(dt, 75);
+      if (++count >= 20) {
+        if (elapsed > count * 36 && shortSide <= 500)
+          ratio = Math.min(initial, 1.5);
+        count = elapsed = 0;
+      }
+    }
+    return ratio;
+  }
+  return { initial, sample };
+}

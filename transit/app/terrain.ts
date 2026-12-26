@@ -218,6 +218,31 @@ export function roadSupport(
   return { height: center, pitch: 0, roll: 0, both: false };
 }
 
+// A route can run just beyond the road mesh on a turn. In a detached
+// camera, snapping to the camera altitude there would suspend or bury the
+// wheels. Use only the ground height for display, never to infer a drivable
+// surface, wheel slope, a different GPS fix, or a route.
+export function seatVehicle(
+  frame: SurfaceFrame,
+  x: number,
+  z: number,
+  bearing: number,
+  front: number,
+  rear: number,
+) {
+  const weight = groundWeight(frame, x, z);
+  if (!weight) return;
+  const contact = roadSupport(frame.terrain.road, x, z, bearing, front, rear);
+  const height = contact?.height ?? heightAt(frame.terrain.grade, x, z);
+  if (height === undefined) return;
+  return {
+    mode: contact ? (contact.both ? "axles" : "pavement") : "ground",
+    height: (height - frame.level) * frame.scale * weight,
+    pitch: (contact?.pitch ?? 0) * weight,
+    roll: (contact?.roll ?? 0) * weight,
+  };
+}
+
 // Filter centimetre-level changes and grid-edge noise in the camera alone.
 // Never lag far enough to pull the subject away from the marker. Re-anchor
 // immediately on a new focus, a tab wake or a reduced-motion preference.

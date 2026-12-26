@@ -10,7 +10,7 @@ import { distance } from "./network";
 import { endTime, updateMotion, position } from "./motion";
 import type { Appearance } from "./fleet";
 import type { FleetPin } from "./busLayer";
-import { entryZoom, nearLivingston } from "./landmarks";
+import { cameraResolution, entryZoom, nearLivingston } from "./landmarks";
 import { stops, type Route, type Point } from "./network";
 import type { Vehicle } from "./useRealtime";
 const boundsCache = new Map<number, LngLatBounds>();
@@ -312,6 +312,43 @@ export default function MapView(props: Props) {
       if (m.getSource("trip")) m.removeSource("trip");
     };
   }, [map, preview, dark]);
+
+  // Spend the smaller raster budget only on the orbiting camera. The
+  // route overview and every HTML control retain their native resolution.
+  const inspecting = !!inspectBus;
+  useEffect(() => {
+    if (!map) return;
+    const { clientWidth, clientHeight } = map.getContainer();
+    const short = Math.min(clientWidth, clientHeight);
+    const native = window.devicePixelRatio || 1;
+    const budget = cameraResolution(short, native);
+    const ratio = inspecting ? budget.initial : native;
+    if (ratio !== map.getPixelRatio()) map.setPixelRatio(ratio);
+    if (!inspecting || ratio <= 1.5 || short > 500) return;
+    let pending = 0;
+    const observe = () => {
+      if (
+        pending ||
+        document.hidden ||
+        map.isMoving() ||
+        !map.getLayer("bus-vehicles")
+      )
+        return;
+      const next = budget.sample(performance.now());
+      if (next >= ratio) return;
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        if (map.isMoving() || document.hidden) return;
+        map.off("render", observe);
+        map.setPixelRatio(next);
+      });
+    };
+    map.on("render", observe);
+    return () => {
+      cancelAnimationFrame(pending);
+      map.off("render", observe);
+    };
+  }, [map, inspecting]);
 
   const fleet = useRef(new Map<string, FleetPin>());
   const { previous, follow, north, compass, detached, recenter } = useBusCamera(

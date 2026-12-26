@@ -142,9 +142,7 @@ test("arrival patches refresh the board and a missing base triggers recovery", a
 
 test("a consistent LX stream advances past the fix without polling and reduced motion returns to GPS", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   const calls = await setup(page);
   const report = (time, point) => ({
     now: time,
@@ -171,9 +169,7 @@ test("a consistent LX stream advances past the fix without polling and reduced m
 
 test("LX close-up follows a fresh fix, survives theme changes and yields to gestures", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   const calls = await setup(page);
   const report = (time, point) => ({
     timestamp: time,
@@ -207,6 +203,9 @@ test("LX close-up follows a fresh fix, survives theme changes and yields to gest
   await page.mouse.move(74, 202);
   await page.mouse.down();
   await page.mouse.move(154, 202, { steps: 10 });
+  // End with a hold so this tests a deliberate pan. A flick can carry the
+  // model beyond the culling margin before the next report.
+  await page.waitForTimeout(220);
   await page.mouse.up();
   await page.waitForTimeout(600);
   await expect(pin).toHaveAttribute("data-bus-model", "LX");
@@ -233,9 +232,7 @@ test("LX close-up follows a fresh fix, survives theme changes and yields to gest
 
 test("a blocked 3D chunk leaves LX pins, details and arrivals available", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   const calls = await setup(page);
   await emit(page, "snapshot", {
     ...snapshot,
@@ -277,10 +274,7 @@ test("a blocked 3D chunk leaves LX pins, details and arrivals available", async 
   expect(calls).toEqual([]);
 });
 
-test("LX simulation runs independently of live data", async ({
-  page,
-  browserName,
-}) => {
+test("LX simulation runs independently of live data", async ({ page }) => {
   const requests = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/"))
@@ -293,28 +287,26 @@ test("LX simulation runs independently of live data", async ({
   await expect(page.getByLabel("LX bus Simulation")).toBeAttached({
     timeout: 15000,
   });
-  if (browserName === "chromium") {
-    const model = page.locator(".bus[data-bus-model]");
-    await expect(model).toBeVisible({ timeout: 15000 });
-    await page.mouse.move(195, 240);
-    await page.mouse.down();
-    // Cross several simulated position frames before the first drag event.
-    await page.waitForTimeout(240);
-    await page.mouse.move(165, 240, { steps: 8 });
-    await page.mouse.up();
-    await page.waitForTimeout(1200);
-    const x = (await model.boundingBox()).x;
-    await expect
-      .poll(async () => Math.abs((await model.boundingBox()).x - x))
-      .toBeGreaterThan(5);
-    await follow.tap();
-    await expect
-      .poll(async () => {
-        const box = await model.boundingBox();
-        return Math.abs(box.x + box.width / 2 - 195);
-      })
-      .toBeLessThan(3);
-  }
+  const model = page.locator(".bus[data-bus-model]");
+  await expect(model).toBeVisible({ timeout: 15000 });
+  await page.mouse.move(195, 240);
+  await page.mouse.down();
+  // Cross several simulated position frames before the first drag event.
+  await page.waitForTimeout(240);
+  await page.mouse.move(165, 240, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(1200);
+  const x = (await model.boundingBox()).x;
+  await expect
+    .poll(async () => Math.abs((await model.boundingBox()).x - x))
+    .toBeGreaterThan(5);
+  await follow.tap();
+  await expect
+    .poll(async () => {
+      const box = await model.boundingBox();
+      return Math.abs(box.x + box.width / 2 - 195);
+    })
+    .toBeLessThan(3);
   await page.getByRole("button", { name: "Dark", exact: true }).tap();
   await expect(page.locator("main")).toHaveAttribute("data-dark", "true");
   expect(requests).toEqual([]);
@@ -322,9 +314,7 @@ test("LX simulation runs independently of live data", async ({
 
 test("All Campus follows a matched bus and drops the model for unknown patterns", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   const calls = await setup(page, "All Campus", "2026-12-25");
   const bus = {
     time: 1000,
@@ -359,7 +349,6 @@ test("nearby buses share the map and refresh signs on reassignment", async ({
   page,
   browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   const calls = await setup(page, null);
   const bus = {
     time: 1000,
@@ -384,9 +373,33 @@ test("nearby buses share the map and refresh signs on reassignment", async ({
   await expect(pin).toBeVisible();
   for (let i = 0; i < 7 && !(await pin.getAttribute("data-bus-model")); i++) {
     const box = await pin.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 3);
-    await page.mouse.wheel(0, -500);
-    await page.waitForTimeout(380);
+    const x = box.x + box.width / 2,
+      y = box.y + box.height;
+    if (browserName === "webkit") {
+      // Mobile WebKit has no mouse wheel. Double-tap empty map alongside
+      // the two overlapping, selectable markers.
+      const [left, top] = await page.evaluate(
+        ([x, y]) => {
+          for (let r = 12; r < 120; r += 4)
+            for (const [u, v] of [
+              [x, y + r],
+              [x - r, y],
+              [x + r, y],
+              [x, y - r],
+            ])
+              if (document.elementFromPoint(u, v)?.tagName === "CANVAS")
+                return [u, v];
+          throw Error("No map point near the bus");
+        },
+        [x, y],
+      );
+      await page.touchscreen.tap(left, top);
+      await page.touchscreen.tap(left, top);
+    } else {
+      await page.mouse.move(x, y + 3);
+      await page.mouse.wheel(0, -500);
+    }
+    await page.waitForTimeout(480);
   }
   await expect(pin).toHaveAttribute("data-bus-model", "LX");
   await expect(page.getByLabel("B bus second")).toHaveAttribute(

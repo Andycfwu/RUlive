@@ -1,8 +1,9 @@
 """Audit the read-only RuLive 17.5 Livingston ground against transit geometry."""
 
+import argparse
 import json
 import struct
-import sys
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -129,7 +130,43 @@ def hits(t, points):
     return i, j, ya + (yb - ya) * first + (yc - ya) * second
 
 
-def audit(root):
+def check_grid(points, hits_at, heights):
+    """Compare the actual browser sampler with direct pavement intersections."""
+    values = json.loads(
+        subprocess.check_output(
+            [
+                "node",
+                "--experimental-strip-types",
+                "--input-type=module",
+                "-e",
+                """
+                import {readFileSync} from 'node:fs';
+                import {terrainIndex,decodeTerrain,heightAt} from './app/terrain.ts';
+                const bytes = readFileSync('public/rulive/'+terrainIndex+'.bin');
+                const {road} = await decodeTerrain(Uint8Array.from(bytes).buffer);
+                const points = JSON.parse(readFileSync(0,'utf8'));
+                console.log(JSON.stringify(points.map(([x,z])=>heightAt(road,x,z))));
+                """,
+            ],
+            cwd=TRANSIT,
+            input=json.dumps(points.tolist()).encode(),
+        )
+    )
+    packed = np.array(values, dtype=float)
+    mesh = np.full(len(points), np.nan)
+    mesh[hits_at] = heights
+    error = np.abs(mesh - packed)
+    matched = np.count_nonzero(np.isfinite(error))
+    direct = np.count_nonzero(np.isfinite(mesh))
+    require(matched >= direct * 0.99, "Road grid coverage changed")
+    p95 = np.nanpercentile(error, 95)
+    require(p95 < 0.02 and np.nanmax(error) < 0.1, "Recheck packed pavement elevations")
+    print(
+        f"LX grade: {matched}/{direct} shared samples, p95 absolute difference {p95 * 1000:.1f} mm"
+    )
+
+
+def audit(root, compare=False):
     parts = list(source(root))
     roads = np.concatenate([t for name, _, t in parts if name in ROAD])
     points = locations(
@@ -166,8 +203,6 @@ def audit(root):
     print("Plaza, Student Center, Quads, Business School", checks)
     print(len(names), "ground triangles,", len(roads), "road triangles")
     # Ask the app's own decoder for the scheduled LX line. No network or GPS.
-    import subprocess
-
     line = subprocess.check_output(
         [
             "node",
@@ -201,7 +236,17 @@ def audit(root):
         len(near) > 500 and len(np.unique(i)) >= len(near) * 0.90,
         "Check LX registration",
     )
+    if compare:
+        check_grid(near, i, y)
 
 
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]))
+    options = argparse.ArgumentParser(description=__doc__)
+    options.add_argument("root", type=Path)
+    options.add_argument(
+        "--check-grid",
+        action="store_true",
+        help="Check staged road heights against the source triangles",
+    )
+    args = options.parse_args()
+    audit(args.root, args.check_grid)

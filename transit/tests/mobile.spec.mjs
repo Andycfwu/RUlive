@@ -200,9 +200,7 @@ test("shuttle-only stops surface their route and persist by ID", async ({
 });
 test("map marker shows the prediction for the same vehicle", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   await page.goto("/");
   await expect(page.locator(".feed-status")).toHaveText("LIVE");
   await page.getByLabel("LX bus test0").tap();
@@ -227,11 +225,7 @@ test("feed failure clears vehicles while routes remain usable", async ({
   await page.getByRole("button", { name: "LX", exact: true }).tap();
   await expect(page.locator(".eta")).toHaveText("3 min");
 });
-test("a displayed position expires without a replacement", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
+test("a displayed position expires without a replacement", async ({ page }) => {
   await page.route("**/api/vehicles", (route) =>
     route.fulfill({
       json: {
@@ -308,9 +302,7 @@ test("due predictions disappear without waiting for a new feed", async ({
 
 test("smooth LX updates survive isolation and respect reduced motion", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Requires WebGL");
   test.setTimeout(35000);
   let time = 1000;
   await page.route("**/api/vehicles", (r) => {

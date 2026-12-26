@@ -7,11 +7,24 @@ import { routes, stops, distance } from "../app/network.ts";
 import { pathFor } from "../app/geometry.ts";
 import { sampleRoute } from "../app/motion.ts";
 import network from "../app/gtfs.json" with { type: "json" };
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { decodeTerrain, terrainIndex } from "../app/terrain.ts";
 import { neighborhood } from "../app/landmarks.ts";
 
 const withTiles = process.env.BASEMAP === "openfreemap";
 const staged = existsSync("public/rulive/" + neighborhood + ".bin");
+
+// Cache compressed byte estimates before starting any browser measurements.
+// Count unique requested files. Revalidations and transport overhead vary.
+const groundBytes = new Map();
+if (staged && existsSync("public/rulive/" + terrainIndex + ".bin")) {
+  const read = (hash) => readFileSync("public/rulive/" + hash + ".bin");
+  const data = await decodeTerrain(Uint8Array.from(read(terrainIndex)).buffer);
+  for (const hash of [terrainIndex, ...data.tiles.map((t) => t.hash)]) {
+    groundBytes.set("/rulive/" + hash + ".bin", gzipSync(read(hash)).length);
+  }
+}
 
 const origin = new URL(process.env.TEST_URL || "http://127.0.0.1:4188");
 assert(["127.0.0.1", "localhost"].includes(origin.hostname));
@@ -27,9 +40,17 @@ const points = Array.from({ length: 18 }, (_, i) =>
 const samples = [
   { browser: chromium, width: 390, height: 844, slowdown: 1, label: "4058" },
   { browser: chromium, width: 320, height: 568, slowdown: 4, label: "2501" },
+  {
+    browser: chromium,
+    width: 375,
+    height: 812,
+    dpr: 3,
+    slowdown: 4,
+    label: "2742",
+  },
   { browser: webkit, width: 390, height: 844, slowdown: 1, label: "12491" },
 ];
-for (const { browser, width, height, slowdown, label } of samples) {
+for (const { browser, width, height, dpr = 2, slowdown, label } of samples) {
   const instance = await browser.launch(
     browser === chromium
       ? {
@@ -41,11 +62,12 @@ for (const { browser, width, height, slowdown, label } of samples) {
   try {
     const page = await instance.newPage({
       viewport: { width, height },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: dpr,
       hasTouch: true,
       isMobile: true,
     });
     const errors = [];
+    const requested = new Set();
     page.on("pageerror", (e) => errors.push(e.message));
     if (slowdown > 1) {
       const session = await page.context().newCDPSession(page);
@@ -53,6 +75,7 @@ for (const { browser, width, height, slowdown, label } of samples) {
     }
     await page.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (groundBytes.has(url.pathname)) requested.add(url.pathname);
       if (url.origin === origin.origin && !url.pathname.startsWith("/api/"))
         return r.continue();
       if (url.hostname === "tiles.openfreemap.org") {
@@ -79,10 +102,36 @@ for (const { browser, width, height, slowdown, label } of samples) {
         // indexed draw. Count submissions separately from browser callbacks.
         window.facadeFrames = 0;
         const gl = WebGL2RenderingContext.prototype;
-        const draw = gl.drawElements;
+        // Identify terrain by its shader, never by the number of active tiles.
+        const shaders = new WeakSet(),
+          programs = new WeakSet();
+        const {
+          shaderSource,
+          attachShader,
+          useProgram,
+          drawElements: draw,
+        } = gl;
+        let terrain = false;
+        window.terrainDraws = window.terrainTriangles = 0;
+        gl.shaderSource = function (shader, source) {
+          if (source.includes("uniform float cellFade;")) shaders.add(shader);
+          return shaderSource.call(this, shader, source);
+        };
+        gl.attachShader = function (program, shader) {
+          if (shaders.has(shader)) programs.add(program);
+          return attachShader.call(this, program, shader);
+        };
+        gl.useProgram = function (program) {
+          terrain = programs.has(program);
+          return useProgram.call(this, program);
+        };
         gl.drawElements = function (mode, count, type, offset) {
           if (mode === this.TRIANGLES && count === 45771 * 3)
             window.facadeFrames++;
+          if (terrain && mode === this.TRIANGLES) {
+            window.terrainDraws++;
+            window.terrainTriangles += count / 3;
+          }
           return draw.call(this, mode, count, type, offset);
         };
         localStorage.setItem("auto-location", "off");
@@ -159,12 +208,30 @@ for (const { browser, width, height, slowdown, label } of samples) {
     const firstFacadeMs = staged
       ? await page.evaluate(() => Math.round(performance.now() - window.tapped))
       : null;
+    let firstAxlesMs = null;
+    if (groundBytes.size) {
+      await page.waitForFunction(
+        () =>
+          window.terrainDraws > 0 &&
+          document.querySelector(".bus")?.dataset.support === "axles",
+        undefined,
+        { timeout: 10000 },
+      );
+      firstAxlesMs = await page.evaluate(() =>
+        Math.round(performance.now() - window.tapped),
+      );
+    }
     await page.waitForTimeout(700);
     const values = await page.evaluate(async () => {
       const marker = document.querySelector(".bus");
       const transforms = new Set();
       const frames = [];
-      const draws = window.facadeFrames;
+      const draws = window.facadeFrames,
+        terrain = window.terrainDraws,
+        triangles = window.terrainTriangles;
+      const canvas = document.querySelector("canvas");
+      let peakCells = 0,
+        supported = 0;
       const start = performance.now();
       let last = start;
       window.startRun();
@@ -174,6 +241,8 @@ for (const { browser, width, height, slowdown, label } of samples) {
           frames.push(now - last);
           last = now;
           transforms.add(marker.style.transform);
+          peakCells = Math.max(peakCells, Number(canvas.dataset.terrain || 0));
+          if (marker.dataset.support === "axles") supported++;
           if (now - start < 6000) requestAnimationFrame(frame);
           else resolve();
         }
@@ -183,6 +252,13 @@ for (const { browser, width, height, slowdown, label } of samples) {
       return {
         variant: marker.dataset.busVariant,
         apartmentDraws: window.facadeFrames - draws,
+        terrainDraws: window.terrainDraws - terrain,
+        terrainTrianglesPerCallback: Math.round(
+          (window.terrainTriangles - triangles) / frames.length,
+        ),
+        peakCells,
+        axlesPercent: Math.round((100 * supported) / frames.length),
+        pixelRatio: Number((canvas.width / canvas.clientWidth).toFixed(2)),
         detail: document.querySelector("canvas").dataset.facades,
         rafPerSecond: Number(
           ((1000 * frames.length) / (last - start)).toFixed(1),
@@ -195,11 +271,26 @@ for (const { browser, width, height, slowdown, label } of samples) {
     });
     assert.deepEqual(errors, []);
     assert.equal(values.canvases, 1);
+    assert.ok(
+      values.pixelRatio >= 1.49 &&
+        values.pixelRatio <= (width <= 375 ? 1.76 : 2.01),
+    );
     if (staged)
       assert.ok(
         values.apartmentDraws > 0,
         "No building submission during motion",
       );
+    if (groundBytes.size) {
+      assert.ok(values.terrainDraws > 0, "No terrain submitted during motion");
+      assert.ok(
+        values.peakCells > 0 && values.peakCells <= (width <= 375 ? 6 : 10),
+        "Too many terrain tiles",
+      );
+      assert.ok(
+        values.axlesPercent >= 90,
+        "Missing road support near the Plaza",
+      );
+    }
     assert.ok(values.variant && values.variant !== "generic");
     // The pin may stay centered on every frame while its geographic position
     // changes. Check the underlying WebGL output during the moving run too.
@@ -212,10 +303,16 @@ for (const { browser, width, height, slowdown, label } of samples) {
         browser: browser.name(),
         width,
         height,
+        dpr,
         slowdown,
         withTiles,
         firstModelMs,
         firstFacadeMs,
+        firstAxlesMs,
+        terrainRequestedGzip: [...requested].reduce(
+          (n, path) => n + groundBytes.get(path),
+          0,
+        ),
         ...values,
       }),
     );

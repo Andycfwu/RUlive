@@ -1,5 +1,7 @@
 import { MercatorCoordinate, type Map as GLMap } from "maplibre-gl";
 import {
+  Box3,
+  Frustum,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -62,6 +64,7 @@ function surface(dark: boolean) {
    attribute float surface;
    attribute float coverage;
    uniform vec3 palette[12];
+   uniform float radius;
    varying vec3 tone;
    varying vec3 point;
    varying vec2 shadowUV;
@@ -71,6 +74,9 @@ function surface(dark: boolean) {
      edge=coverage;
      shadowUV=vec2((position.x+304.)/704.,1.-(position.z+160.)/704.);
      point=(modelMatrix*vec4(position,1.)).xyz;
+     // Fade the elevation with coverage too. Vehicles and buildings
+     // use the same falloff in groundWeight at the transition to 2D.
+     point.y*=edge*(1.-smoothstep(.62,1.,length(point.xz)/radius));
      gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
    }`,
     fragmentShader: `
@@ -124,8 +130,9 @@ function groundMesh(
   geo.setAttribute("coverage", new BufferAttribute(coverage, 1, true));
   geo.setAttribute("surface", new BufferAttribute(kind, 1));
   geo.setIndex(new BufferAttribute(data.indices, 1));
-  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
   const obj = new Mesh(geo, material);
+  obj.frustumCulled = false; // Exact box test below, including grade.
   obj.userData.x = cell.x;
   obj.userData.z = cell.z;
   obj.userData.since = performance.now();
@@ -143,6 +150,8 @@ export function terrainLayer(map: GLMap, dark: boolean) {
   const scene = new Scene(),
     material = surface(dark);
   const canvas = map.getCanvas();
+  const frustum = new Frustum(),
+    box = new Box3();
   const active = new Map<string, ReturnType<typeof groundMesh>>();
   const pending = new Map<string, AbortController>();
   const retry = new Map<string, number>();
@@ -162,7 +171,10 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     deviceMemory?: number;
     connection?: { saveData?: boolean };
   };
-  const small = nav.hardwareConcurrency <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  const small =
+    Math.min(canvas.clientWidth, canvas.clientHeight) <= 375 ||
+    nav.hardwareConcurrency <= 4 ||
+    (nav.deviceMemory ?? 8) <= 4;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let start = 0,
     last = 0,
@@ -255,8 +267,25 @@ export function terrainLayer(map: GLMap, dark: boolean) {
       small ? 108 : 143,
       Math.max(79, 126 * 2 ** (18.7 - zoom)),
     );
+    const scale = meter / unit;
+    frustum.setFromProjectionMatrix(camera.projectionMatrix);
+    // Include up to 10 m of measured triangle overhang, the grade range
+    // and a little distance ahead of a pan. Give existing cells extra room
+    // so a small change of heading doesn't trigger a download loop.
+    const candidates = data.tiles.filter((cell) => {
+      const dx = (cell.x - x) * scale,
+        dz = (cell.z - z) * scale;
+      const half =
+        (tileSize / 2 +
+          10 +
+          (active.has(cell.hash) || pending.has(cell.hash) ? 19 : 7)) *
+        scale;
+      box.min.set(dx - half, -12, dz - half);
+      box.max.set(dx + half, 12, dz + half);
+      return frustum.intersectsBox(box);
+    });
     const wanted = nearbyTiles(
-      data.tiles,
+      candidates,
       x,
       z,
       radius,
@@ -297,7 +326,6 @@ export function terrainLayer(map: GLMap, dark: boolean) {
       );
     material.uniforms.radius.value = radius;
     material.uniforms.strength.value = strength;
-    const scale = meter / unit;
     // All surfaces and vehicles share this origin. Changing it moves the
     // view vertically without disturbing MapLibre input or the GPS track.
     const target =
@@ -309,6 +337,13 @@ export function terrainLayer(map: GLMap, dark: boolean) {
     frame = { x, z, level, radius, strength, scale, terrain: data, loaded };
     scene.scale.set(scale, scale * strength, scale);
     scene.position.set(-x * scale, -level * scale * strength, -z * scale);
+    scene.updateMatrixWorld(true);
+    for (const mesh of active.values()) {
+      box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld);
+      box.min.y = Math.min(box.min.y, 0);
+      box.max.y = Math.max(box.max.y, 0);
+      mesh.visible = frustum.intersectsBox(box);
+    }
     renderer.resetState();
     renderer.render(scene, camera);
   }
